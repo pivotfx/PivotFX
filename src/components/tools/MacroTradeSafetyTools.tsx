@@ -450,7 +450,7 @@ export const MacroTradeSafetyTools: React.FC<MacroTradeSafetyToolsProps> = ({
                   className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-950 hover:bg-slate-800 text-[#D4AF37] hover:text-white border border-[#D4AF37]/40 text-xs font-bold transition group"
                 >
                   <ArrowLeft className="w-4 h-4 group-hover:-translate-x-1 transition-transform" />
-                  <span>← Return to All {markets.length || 15} Markets Safety Cards</span>
+                  <span>Return to All {markets.length || 15} Markets Safety Cards</span>
                 </button>
 
                 <div className="flex items-center gap-1.5 bg-slate-950 p-1 rounded-xl border border-slate-800 text-xs">
@@ -695,7 +695,7 @@ export const MacroTradeSafetyTools: React.FC<MacroTradeSafetyToolsProps> = ({
                     className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-[#D4AF37] border border-[#D4AF37]/40 text-xs font-bold flex items-center gap-1.5 transition"
                   >
                     <ArrowLeft className="w-3.5 h-3.5" />
-                    <span>← Back to All {markets.length || 15} Markets</span>
+                    <span>Back to All {markets.length || 15} Markets</span>
                   </button>
 
                   {onNavigatePillar && (

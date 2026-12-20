@@ -26,7 +26,8 @@ import {
   RiskManagementConfig,
   DeepVerifyResult,
   positionRiskStore,
-  getPairSpecs
+  getPairSpecs,
+  ActiveMarketOrder
 } from '../../utils/liveMarketEngine';
 import {
   SlidersHorizontal,
@@ -172,6 +173,14 @@ export const ScannerInteractiveTools: React.FC<ScannerInteractiveToolsProps> = (
   const [copiedManualEa, setCopiedManualEa] = useState<boolean>(false);
   const [timeframe, setTimeframe] = useState<Timeframe>(initialMarketMatch?.recommendedTf || 'H1');
   const [biasOverride, setBiasOverride] = useState<'AUTO' | 'BUY' | 'SELL'>('AUTO');
+  const [view2SubTab, setView2SubTab] = useState<'TICKET' | 'RISK_AI' | 'FACTORS' | 'MT5_EA'>('TICKET');
+  const [eaScriptLang, setEaScriptLang] = useState<'MQL5' | 'MQL4'>('MQL5');
+  const [activeOrdersMap, setActiveOrdersMap] = useState<Partial<Record<CurrencyPair, ActiveMarketOrder>>>(
+    initialStreamState.activeOrders || {}
+  );
+  const [pendingLimitsList, setPendingLimitsList] = useState<
+    Array<{ pair: CurrencyPair; limitEntryPrice: number; status: string }>
+  >(initialStreamState.pendingLimits || []);
   const [session, setSession] = useState<'London Open (10:00 EAT)' | 'New York AM (15:30 EAT)' | 'Asian Range (03:00 EAT)' | 'London Close (18:30 EAT)'>('London Open (10:00 EAT)');
   const [patternType, setPatternType] = useState<'Tower Top Liquidity Sweep' | '20/50 EMA Trend Bounce' | 'Asian Liquidity Sweep' | 'Fair Value Gap Re-test' | 'Bearish Order Block Mitigation'>(
     initialMarketMatch?.patternType || '20/50 EMA Trend Bounce'
@@ -285,6 +294,8 @@ export const ScannerInteractiveTools: React.FC<ScannerInteractiveToolsProps> = (
       setDeepAudits(streamState.deepAudits);
       setIsDeepVerifyingPair(streamState.isDeepVerifyingPair);
       setBroker(streamState.activeBroker);
+      setActiveOrdersMap(streamState.activeOrders || {});
+      setPendingLimitsList(streamState.pendingLimits || []);
 
       const activeTarget = streamState.selectedPair || selectedPairRef.current;
       const match =
@@ -350,7 +361,7 @@ export const ScannerInteractiveTools: React.FC<ScannerInteractiveToolsProps> = (
     };
     window.addEventListener('paste', handlePaste);
     return () => window.removeEventListener('paste', handlePaste);
-  });
+  }, [scannerView]);
 
   const handleSyncLiveQuotes = async () => {
     setSyncingQuotes(true);
@@ -496,57 +507,118 @@ export const ScannerInteractiveTools: React.FC<ScannerInteractiveToolsProps> = (
 
   // Trade parameter computation imported from ../../utils/liveMarketEngine
 
-  // Generate MQL4 Script Code
-  const generateMql4Script = (card: AdvisorTradeCard): string => {
+  // Generate MQL5 Expert / Script Code (CTrade synchronized + Spread & Geometry Guard)
+  const generateMql5Script = (card: AdvisorTradeCard): string => {
     const isBuy = card.direction === 'BUY';
-    const cmd = isBuy ? 'OP_BUY' : 'OP_SELL';
+    const orderFn = isBuy ? 'trade.Buy' : 'trade.Sell';
+    const priceMacro = isBuy ? 'SymbolInfoDouble(_Symbol, SYMBOL_ASK)' : 'SymbolInfoDouble(_Symbol, SYMBOL_BID)';
+    const riskKes = Math.round(card.actualRiskUsd * 130);
+    const maxSpreadPips = Number((Math.max(card.brokerSpread * 1.65, 2.5)).toFixed(1));
     return `//+------------------------------------------------------------------+
-//| PivotFX Institutional One-Click Order Script                     |
-//| Gilgil Shield: 0.01 Micro Lot ($2.00 / 260 KES Max Loss)         |
+//| PivotFX Institutional MT5 CTrade Order Script (Spread Guarded)   |
+//| Calibrated Risk: ${card.lotSize.toFixed(2)} Lots ($${card.actualRiskUsd.toFixed(2)} / ${riskKes} KES Max Risk) |
 //| Pair: ${card.pair} | Broker: ${broker.toUpperCase()}             |
 //+------------------------------------------------------------------+
 #property copyright "PivotFX Institutional"
 #property link      "https://pivotfx.academy"
-#property version   "2.00"
+#property version   "3.20"
+#property script_show_inputs
+
+#include <Trade\\Trade.mqh>
+CTrade trade;
+
+input double   InpLotSize       = ${card.lotSize.toFixed(2)};        // Calibrated Volume (Lots)
+input double   InpStopLoss      = ${card.stopLoss};       // Stop Loss (-${card.slPips} pips)
+input double   InpTakeProfit1   = ${card.tp1};            // Take Profit 1 (50% scale-out & BE)
+input double   InpTakeProfit2   = ${card.tp2};            // Take Profit 2 (Final Target)
+input double   InpMaxSpreadPips = ${maxSpreadPips};       // Hard Max Spread Guard (Pips)
+input ulong    InpMagicNumber   = 777129;                 // PivotFX EA Magic Number
+input string   InpComment       = "PivotFX_${card.pair.replace('/', '')}_MT5";
+
+void OnStart()
+{
+   double pipFactor = (_Digits == 3 || _Digits == 5) ? 10.0 : 1.0;
+   double currentSpreadPips = (double)SymbolInfoInteger(_Symbol, SYMBOL_SPREAD) / pipFactor;
+   if(currentSpreadPips > InpMaxSpreadPips)
+   {
+      Print("PivotFX Spread Guard BLOCKED: Current=", DoubleToString(currentSpreadPips, 1), "p > Max=", InpMaxSpreadPips);
+      return;
+   }
+
+   trade.SetExpertMagicNumber(InpMagicNumber);
+   trade.SetDeviationInPoints(30);
+   double price = NormalizeDouble(${priceMacro}, _Digits);
+   double sl = NormalizeDouble(InpStopLoss, _Digits);
+   double tp = NormalizeDouble(InpTakeProfit2, _Digits);
+   bool ok = ${orderFn}(InpLotSize, _Symbol, price, sl, tp, InpComment);
+   if(ok)
+      Print("PivotFX MT5 Executed @ ", price, " | SL=", sl, " | TP1 (50%+BE)=", InpTakeProfit1, " | TP2=", tp, " | Deal=", trade.ResultDeal());
+   else
+      Print("PivotFX MT5 Order Failed. RetCode=", trade.ResultRetcode(), " | ", trade.ResultRetcodeDescription());
+}
+//+------------------------------------------------------------------+`;
+  };
+
+  // Generate MQL4 Script Code (Spread Guarded)
+  const generateMql4Script = (card: AdvisorTradeCard): string => {
+    const isBuy = card.direction === 'BUY';
+    const cmd = isBuy ? 'OP_BUY' : 'OP_SELL';
+    const riskKes = Math.round(card.actualRiskUsd * 130);
+    const maxSpreadPips = Number((Math.max(card.brokerSpread * 1.65, 2.5)).toFixed(1));
+    return `//+------------------------------------------------------------------+
+//| PivotFX Institutional One-Click Order Script (MT4 Spread Guard)  |
+//| Calibrated Risk: ${card.lotSize.toFixed(2)} Lots ($${card.actualRiskUsd.toFixed(2)} / ${riskKes} KES Max Risk) |
+//| Pair: ${card.pair} | Broker: ${broker.toUpperCase()}             |
+//+------------------------------------------------------------------+
+#property copyright "PivotFX Institutional"
+#property link      "https://pivotfx.academy"
+#property version   "2.20"
 #property strict
 #property show_inputs
 
-extern double   InpLotSize       = ${card.lotSize};        // Volume (Strict 0.01 Micro Lot)
+extern double   InpLotSize       = ${card.lotSize.toFixed(2)};        // Volume (Calibrated Lots)
 extern double   InpStopLoss      = ${card.stopLoss};       // Stop Loss (-${card.slPips} pips)
-extern double   InpTakeProfit1   = ${card.tp1};            // Take Profit 1 (50% scale-out)
+extern double   InpTakeProfit1   = ${card.tp1};            // Take Profit 1 (50% scale-out & BE)
 extern double   InpTakeProfit2   = ${card.tp2};            // Take Profit 2 (Final Institutional)
+extern double   InpMaxSpreadPips = ${maxSpreadPips};       // Hard Max Spread Guard (Pips)
 extern int      InpSlippage      = 3;                      // Max Slippage Pips
-extern string   InpComment       = "PivotFX_${card.pair.replace('/', '')}_Gilgil";
+extern string   InpComment       = "PivotFX_${card.pair.replace('/', '')}_MT4";
 extern int      InpMagicNumber   = 777129;
 
 void OnStart()
 {
-   Print("PivotFX: Initiating institutional order on ", Symbol());
-   double price = (${isBuy ? 'MarketInfo(Symbol(), MODE_ASK)' : 'MarketInfo(Symbol(), MODE_BID)'});
-   int ticket = OrderSend(Symbol(), ${cmd}, InpLotSize, price, InpSlippage, InpStopLoss, InpTakeProfit2, InpComment, InpMagicNumber, 0, ${isBuy ? 'clrLime' : 'clrRed'});
+   double pipFactor = (Digits == 3 || Digits == 5) ? 10.0 : 1.0;
+   double currentSpreadPips = MarketInfo(Symbol(), MODE_SPREAD) / pipFactor;
+   if(currentSpreadPips > InpMaxSpreadPips)
+   {
+      Alert("PivotFX Spread Guard Blocked: ", DoubleToStr(currentSpreadPips, 1), "p > ", InpMaxSpreadPips, "p");
+      return;
+   }
+
+   double price = NormalizeDouble(${isBuy ? 'MarketInfo(Symbol(), MODE_ASK)' : 'MarketInfo(Symbol(), MODE_BID)'}, Digits);
+   double sl = NormalizeDouble(InpStopLoss, Digits);
+   double tp = NormalizeDouble(InpTakeProfit2, Digits);
+   int ticket = OrderSend(Symbol(), ${cmd}, InpLotSize, price, InpSlippage, sl, tp, InpComment, InpMagicNumber, 0, ${isBuy ? 'clrLime' : 'clrRed'});
    
    if(ticket > 0)
-   {
-      Alert("PivotFX: Order Executed! Ticket #", ticket, " | Lots: ", InpLotSize, " | Symbol: ", Symbol());
-   }
+      Alert("PivotFX Executed #", ticket, " @ ", price, " | TP1 (50%+BE): ", InpTakeProfit1);
    else
-   {
       Alert("PivotFX Order Failed. Error: ", GetLastError());
-   }
 }
 //+------------------------------------------------------------------+`;
   };
 
   // Generate .set File Content
   const generateSetFileContent = (card: AdvisorTradeCard): string => {
+    const riskKes = Math.round(card.actualRiskUsd * 130);
     return `; PivotFX Institutional Parameter Preset
 ; Symbol: ${card.brokerSymbol} (${card.pair})
-; Risk: $2.00 / 260 KES Hard Cap via 0.01 Lot
-InpLotSize=${card.lotSize}
+; Risk: $${card.actualRiskUsd.toFixed(2)} / ${riskKes} KES via ${card.lotSize.toFixed(2)} Lots
+InpLotSize=${card.lotSize.toFixed(2)}
 InpStopLoss=${card.stopLoss}
 InpTakeProfit1=${card.tp1}
 InpTakeProfit2=${card.tp2}
-InpMaxRiskUsd=2.00
+InpMaxRiskUsd=${card.actualRiskUsd.toFixed(2)}
 InpSlippage=3
 InpMagicNumber=777129
 `;
@@ -1916,6 +1988,7 @@ InpMagicNumber=777129
           macdBias: activeMarketObj.macdBias,
           macdHistogram: activeMarketObj.macdHistogram,
           candles: chartCandles,
+          h1Candles: activeMarketObj.h1Candles,
           swingLow: favorableSwings.swingLow,
           swingHigh: favorableSwings.swingHigh,
           change24hPct: activeMarketObj.change24hPct,
@@ -1927,6 +2000,35 @@ InpMagicNumber=777129
           bosAnalysis: activeMarketObj.bosAnalysis,
           riskConfig
         });
+        const view2LockedOrder = activeOrdersMap[pair] || null;
+        const view2PendingLimit =
+          pendingLimitsList.find((l) => l.pair === pair && l.status === 'PENDING') || null;
+        const view2AdCard: AdvisorTradeCard = {
+          pair,
+          timeframe,
+          orderType: favorableComputed.orderType,
+          direction: favorableComputed.direction,
+          entryPrice: favorableComputed.entryPrice,
+          stopLoss: favorableComputed.stopLoss,
+          tp1: favorableComputed.tp1,
+          tp2: favorableComputed.tp2,
+          tp3: favorableComputed.tp3,
+          slPips: favorableComputed.slPips,
+          tpPips: favorableComputed.tpPips,
+          tp3Pips: favorableComputed.tp3Pips,
+          riskReward: favorableComputed.riskReward,
+          lotSize: favorableComputed.lotSize,
+          actualRiskUsd: favorableComputed.actualRiskUsd,
+          potentialGainUsd: favorableComputed.potentialGainUsd,
+          netProfit48hUsd: favorableComputed.netProfit48hUsd,
+          confidence: favorableComputed.confidence,
+          pattern: activeMarketObj.patternType,
+          trend: favorableComputed.trendDirection,
+          brokerSymbol: favorableComputed.brokerSymbol,
+          brokerSpread: favorableComputed.brokerSpread,
+          mt4Steps: [],
+          confluences: []
+        };
 
         return (
           <div className="space-y-6 animate-in fade-in duration-300">
@@ -2074,613 +2176,624 @@ InpMagicNumber=777129
               </div>
             )}
 
-            {/* INTERACTIVE 24/7 LIVE CANDLESTICK CHART + TRADINGVIEW FEED */}
-            <div className="space-y-4">
-              <LiveInteractiveCandleChart
-                pair={pair}
-                timeframe={timeframe}
-                candles={chartCandles}
-                livePrice={currentPrice}
-                ema20={ema20}
-                ema50={ema50}
-                entryPrice={favorableComputed.entryPrice}
-                stopLoss={favorableComputed.stopLoss}
-                tp1={favorableComputed.tp1}
-                tp2={favorableComputed.tp2}
-                advisoryEntryPrice={favorableComputed.advisoryEntryPrice}
-                direction={favorableComputed.direction}
-                change24hPct={activeMarketObj.change24hPct}
-                lotSize={favorableComputed.lotSize}
-                riskUsd={favorableComputed.actualRiskUsd}
-                executionReadiness={favorableComputed.executionReadiness}
-                executionReadinessReason={favorableComputed.executionReadinessReason}
-                bosAnalysis={favorableComputed.bosAnalysis}
-                isLockedToCustom={userLockedCandlePrice}
-                onCandlePriceChange={(newPrice) => {
-                  handleLiveCandlePriceEdit(String(newPrice));
-                  globalLiveStream.setCustomCandlePrice(pair, newPrice, timeframe);
-                }}
-                onResetToLiveStream={() => {
-                  setUserLockedCandlePrice(false);
-                  globalLiveStream.unlockPairToLiveStream(pair);
-                  handleSyncLiveQuotes();
-                }}
-              />
-
-              <DeepScanVerificationPanel
-                pair={pair}
-                timeframe={timeframe}
-                computed={favorableComputed}
-                deepAudit={deepAudits[pair]}
-                isVerifying={Boolean(isDeepVerifyingPair[pair])}
-                onRunDeepVerify={() =>
-                  void globalLiveStream.verifyMarketDeepScan(
-                    pair,
-                    timeframe,
-                    broker,
-                    biasOverride === 'AUTO' ? undefined : biasOverride
-                  )
-                }
-              />
-
-              <DynamicPositionSizeCalculator pair={pair} computed={favorableComputed} />
-
-              <div id="scanner-tradingview-panel" className="rounded-2xl border border-slate-800 overflow-hidden bg-slate-950 shadow-2xl">
-                <div className="p-3 bg-slate-900/90 border-b border-slate-800 flex items-center justify-between text-xs font-mono">
-                  <div className="flex items-center gap-2">
-                    <BarChart3 className="w-4 h-4 text-[#D4AF37]" />
-                    <span className="font-bold text-white">External TradingView Feed: {pair} [{timeframe}]</span>
-                  </div>
-                  <span className="text-[11px] text-[#D4AF37] font-bold">24/7 0.5s Auto-Sync Active ({feedSyncedAt})</span>
-                </div>
-                <TradingViewEmbedWidget
+            {/* SYNCHRONIZED 2-PANE EXECUTION WORKBENCH: CHART + MT5 EA ORDER TICKET */}
+            <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
+              <div className="xl:col-span-7 space-y-3 min-w-0">
+                <LiveInteractiveCandleChart
                   pair={pair}
                   timeframe={timeframe}
-                  onPairChange={(newPair) => handleSwitchPairAndSyncRealData(newPair)}
-                  onTimeframeChange={(newTf) => handleSwitchPairAndSyncRealData(pair, undefined, newTf)}
+                  candles={chartCandles}
+                  livePrice={currentPrice}
+                  ema20={ema20}
+                  ema50={ema50}
+                  entryPrice={favorableComputed.entryPrice}
+                  stopLoss={favorableComputed.stopLoss}
+                  tp1={favorableComputed.tp1}
+                  tp2={favorableComputed.tp2}
+                  advisoryEntryPrice={favorableComputed.advisoryEntryPrice}
+                  invalidationLevel={favorableComputed.invalidationLevel}
+                  pendingLimitPrice={view2PendingLimit?.limitEntryPrice ?? null}
+                  replaySignals={favorableComputed.liveBacktest?.recentSignals}
+                  direction={view2LockedOrder ? view2LockedOrder.direction : favorableComputed.direction}
+                  manualPreviewDirection={biasOverride !== 'AUTO' ? biasOverride : null}
+                  activeOrderDirection={view2LockedOrder ? view2LockedOrder.direction : null}
+                  selectedSideMode={biasOverride}
+                  onSelectSideSync={(sideBtn) => setBiasOverride(sideBtn)}
+                  change24hPct={activeMarketObj.change24hPct}
+                  lotSize={view2LockedOrder ? view2LockedOrder.lotSize : favorableComputed.lotSize}
+                  riskUsd={favorableComputed.actualRiskUsd}
+                  executionReadiness={favorableComputed.executionReadiness}
+                  executionReadinessReason={favorableComputed.executionReadinessReason}
+                  bosAnalysis={favorableComputed.bosAnalysis}
+                  isLockedToCustom={userLockedCandlePrice}
+                  onCandlePriceChange={(newPrice) => {
+                    handleLiveCandlePriceEdit(String(newPrice));
+                    globalLiveStream.setCustomCandlePrice(pair, newPrice, timeframe);
+                  }}
+                  onResetToLiveStream={() => {
+                    setUserLockedCandlePrice(false);
+                    globalLiveStream.unlockPairToLiveStream(pair);
+                    handleSyncLiveQuotes();
+                  }}
                 />
               </div>
-            </div>
 
-            {/* LIVE CANDLESTICK QUOTE INGESTION BAR */}
-            <div className="p-5 rounded-2xl bg-[#0A1020] border border-[#D4AF37]/50 shadow-xl space-y-4">
-              <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 border-b border-slate-800 pb-3">
-                <div className="space-y-1">
-                  <div className="flex items-center gap-2">
-                    <Target className="w-4 h-4 text-[#D4AF37]" />
-                    <h4 className="text-xs font-mono font-bold uppercase tracking-wider text-[#D4AF37]">
-                      Live Candlestick Quote Sync (Auto-Updates Indicators & Strategy on Every Tick)
-                    </h4>
-                  </div>
-                  <p className="text-xs text-slate-300 font-mono">
-                    Clicking <strong>Reanalyse Ticket</strong> automatically fetches the live market candle ({feedSyncedAt}). Any upward or downward change in the candlestick price dynamically recalculates 20 EMA, 50 EMA, RSI, Direction, SL, TP, and EA values.
-                  </p>
-                </div>
-                <div className="flex items-center gap-1.5 flex-wrap shrink-0">
-                  {userLockedCandlePrice && (
-                    <button
-                      type="button"
-                      onClick={handleSyncLiveQuotes}
-                      className="px-2.5 py-1 rounded-lg bg-emerald-950 hover:bg-emerald-900 text-[#00C261] border border-[#00C261]/50 text-[11px] font-mono font-bold whitespace-nowrap"
-                    >
-                      Unlock & Sync Live API
-                    </button>
-                  )}
-                  {pair === 'XAU/USD' && (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setUserLockedCandlePrice(false);
-                          handleSyncLiveQuotes();
-                        }}
-                        className="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-[#D4AF37] border border-[#D4AF37]/40 text-[11px] font-mono font-bold whitespace-nowrap"
-                      >
-                        Spot Live
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleLiveCandlePriceEdit('4041.495')}
-                        className="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-cyan-300 border border-cyan-500/40 text-[11px] font-mono font-bold whitespace-nowrap"
-                      >
-                        Futures: 4041.495
-                      </button>
-                    </>
-                  )}
-                </div>
-              </div>
+              <div className="xl:col-span-5 space-y-3 min-w-0">
+                <ActiveMarketOrderPanel
+                  mode="full"
+                  pair={pair}
+                  direction={biasOverride !== 'AUTO' ? biasOverride : favorableComputed.direction}
+                  timeframe={timeframe}
+                  broker={broker}
+                  onSideSyncRequest={(syncSide) => setBiasOverride(syncSide)}
+                />
 
-              <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 text-xs items-end">
-                <div className="space-y-1">
-                  <label className="text-[11px] font-mono text-slate-400 uppercase font-bold flex items-center justify-between">
-                    <span>Last Candlestick Quote *</span>
-                  </label>
-                  <input
-                    type="number"
-                    step="any"
-                    value={currentPrice}
-                    onChange={(e) => handleLiveCandlePriceEdit(e.target.value)}
-                    className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white font-mono font-bold text-sm focus:border-[#D4AF37] outline-none tabular-nums"
-                    placeholder="e.g. 1.39463"
-                  />
-                </div>
-
-                <div className="space-y-1">
-                  <label className="text-[11px] font-mono text-slate-400 uppercase font-bold">20 EMA Value</label>
-                  <input
-                    type="number"
-                    step="any"
-                    value={ema20}
-                    onChange={(e) => setEma20(parseFloat(e.target.value) || 0)}
-                    className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white font-mono text-xs focus:border-[#D4AF37] outline-none tabular-nums"
-                  />
-                </div>
-
-                <div className="space-y-1">
-                  <label className="text-[11px] font-mono text-slate-400 uppercase font-bold">50 EMA Value</label>
-                  <input
-                    type="number"
-                    step="any"
-                    value={ema50}
-                    onChange={(e) => setEma50(parseFloat(e.target.value) || 0)}
-                    className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white font-mono text-xs focus:border-[#D4AF37] outline-none tabular-nums"
-                  />
-                </div>
-
-                <div className="space-y-1">
-                  <label className="text-[11px] font-mono text-slate-400 uppercase font-bold">RSI (14)</label>
-                  <input
-                    type="number"
-                    step="any"
-                    value={rsi}
-                    onChange={(e) => setRsi(parseFloat(e.target.value) || 0)}
-                    className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white font-mono text-xs focus:border-[#D4AF37] outline-none tabular-nums"
-                  />
-                </div>
-
-                <div>
-                  <button
-                    type="button"
-                    onClick={() => handleRunAnalysis('deep_ai')}
-                    className="w-full py-2.5 px-3 rounded-xl btn-gold text-black font-black text-xs uppercase tracking-wider flex items-center justify-center gap-1.5 shadow-md transition active:scale-95 whitespace-nowrap"
-                  >
-                    <RefreshCw className="w-3.5 h-3.5" />
-                    <span>Reanalyse Ticket</span>
-                  </button>
-                </div>
-              </div>
-
-              <div className="text-xs font-mono text-emerald-400 font-bold pt-1">
-                {favorableComputed.mt4SafetyProof} · AI Confidence: {favorableComputed.confidence}%
-              </div>
-            </div>
-
-            {/* DYNAMICALLY COMPUTED INSTITUTIONAL ORDER EXECUTION TICKET */}
-            <div className="rounded-3xl border border-[#D4AF37] bg-[#0A1020] p-6 sm:p-7 shadow-2xl space-y-6 tabular-nums">
-              <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 border-b border-slate-800 pb-4">
-                <div className="space-y-1">
-                  <div className="flex items-center gap-2 flex-wrap font-mono text-xs">
-                    <span className="font-black px-3 py-1 rounded-xl bg-[#D4AF37] text-black">
-                      INSTITUTIONAL ORDER TICKET
-                    </span>
-                    <span className="font-bold text-cyan-400">
-                      Symbol: {favorableComputed.brokerSymbol} [{timeframe}]
-                    </span>
-                    <span aria-hidden="true" className="text-slate-600">·</span>
-                    <span className="font-bold text-emerald-400">
-                      Broker: {broker.toUpperCase()} (~{favorableComputed.brokerSpread}p spread)
-                    </span>
-                  </div>
-                  <h3 className="text-xl sm:text-2xl font-black text-white">
-                    {favorableComputed.orderType} @ {favorableComputed.entryPrice}
-                  </h3>
-                </div>
-
-                <div className="flex items-center gap-2 flex-wrap font-mono text-xs">
-                  {favorableComputed.institutionalTelemetry && (
-                    <span
-                      className={`px-3 py-1.5 rounded-xl font-black border ${
-                        favorableComputed.institutionalTelemetry.roboticVerdict.startsWith('PRIME')
-                          ? 'bg-[#00C261] text-black border-[#00C261]'
-                          : favorableComputed.institutionalTelemetry.roboticVerdict.startsWith('SNIPER')
-                          ? 'bg-amber-400 text-black border-amber-400'
-                          : 'bg-red-500/25 text-red-200 border-red-500/50'
-                      }`}
-                    >
-                      {favorableComputed.institutionalTelemetry.roboticVerdict.replace(/_/g, ' ')} ({favorableComputed.institutionalTelemetry.estimatedWinProbPct}% Prob · +{favorableComputed.institutionalTelemetry.expectedRMultiple}R)
-                    </span>
-                  )}
-                  <span className="px-3 py-1.5 rounded-xl bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 font-bold">
-                    {favorableComputed.confidence}% Confidence · Max Risk: ${favorableComputed.actualRiskUsd.toFixed(2)} ({Math.round(favorableComputed.actualRiskUsd * 130)} KES)
-                  </span>
-                </div>
-              </div>
-
-              {/* Dynamic Institutional Trajectory, Multi-Horizon Projection & Chosen-Side Verification */}
-              <div className="p-4 rounded-2xl bg-slate-950/90 border border-slate-800 space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-[11px] font-mono font-bold text-[#D4AF37] uppercase flex items-center gap-1.5">
-                    <TrendingUp className="w-3.5 h-3.5" />
-                    <span>Longer 1H–48H {favorableComputed.direction} Trajectory &amp; Factor Projection:</span>
-                  </span>
-                  <span className="text-[11px] font-mono font-black text-cyan-300">
-                    {favorableComputed.trendProjectionText}
-                  </span>
-                </div>
-                <div
-                  className={`p-2.5 rounded-xl border text-xs font-mono font-bold flex flex-wrap items-center justify-between gap-2 ${
-                    favorableComputed.direction === 'BUY'
-                      ? 'bg-emerald-950/35 border-[#00C261]/50 text-emerald-200'
-                      : 'bg-red-950/35 border-red-500/50 text-red-200'
-                  }`}
-                >
-                  <span>{favorableComputed.profitOutlookText}</span>
-                  <span className="text-[#00C261] font-black">
-                    12H TP2: +${favorableComputed.netProfitUsd.toFixed(2)} · 48H TP3: +${favorableComputed.netProfit48hUsd.toFixed(2)} (+{favorableComputed.netProfit48hKes} KES)
-                  </span>
-                </div>
-                <p className="text-xs sm:text-sm text-slate-200 font-mono leading-relaxed">
-                  {favorableComputed.trajectory}
-                </p>
-
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5 pt-1 font-mono">
-                  {favorableComputed.trajectoryHorizons.map((step) => (
-                    <div
-                      key={step.horizon}
-                      className="p-3 rounded-xl bg-slate-900/90 border border-slate-800 space-y-1"
-                    >
-                      <span className="text-[10px] text-[#D4AF37] font-black block">{step.horizon}</span>
-                      <div className="text-xs sm:text-sm font-black text-white">
-                        @ {step.targetPrice}{' '}
-                        <span className="text-[#00C261] text-xs">
-                          ({favorableComputed.direction === 'BUY' ? `+${step.targetPips}p` : `-${step.targetPips}p`})
-                        </span>
-                      </div>
-                      <div className="text-[10px] text-cyan-300 font-bold">
-                        Est. Net: +${step.netProfitUsd.toFixed(2)} (+{step.netProfitKes} KES)
-                      </div>
-                      <p className="text-[10px] text-slate-300 leading-snug">{step.driverSummary}</p>
-                    </div>
-                  ))}
-                </div>
-
-                <p className="text-xs font-mono text-emerald-300 flex items-center gap-1.5 pt-1">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-[#00C261] shrink-0" />
-                  <span>{favorableComputed.humanCheckNote}</span>
-                </p>
-              </div>
-
-              {/* Go-Ahead Assurance, Instant Copy SL/TP & Live Market Order Tracker */}
-              <ActiveMarketOrderPanel
-                mode="full"
-                pair={pair}
-                direction={favorableComputed.direction}
-                timeframe={timeframe}
-                broker={broker}
-              />
-
-              {favorableComputed.institutionalTelemetry && (
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-[11px] font-mono">
-                  <div className="p-2.5 rounded-xl bg-slate-950/90 border border-slate-800">
-                    <span className="text-[10px] text-slate-400 block">Sniper Limit EP (OTE/FVG)</span>
-                    <strong className="text-[#D4AF37]">{favorableComputed.advisoryEntryPrice}</strong>
-                  </div>
-                  <div className="p-2.5 rounded-xl bg-slate-950/90 border border-slate-800">
-                    <span className="text-[10px] text-slate-400 block">Floor Pivots (S1 / P / R1)</span>
-                    <strong className="text-cyan-300">
-                      {favorableComputed.institutionalTelemetry.pivotLevels.s1} / {favorableComputed.institutionalTelemetry.pivotLevels.pivot} / {favorableComputed.institutionalTelemetry.pivotLevels.r1}
-                    </strong>
-                  </div>
-                  <div className="p-2.5 rounded-xl bg-slate-950/90 border border-slate-800">
-                    <span className="text-[10px] text-slate-400 block">Z-Score &amp; BB Squeeze</span>
-                    <strong className={Math.abs(favorableComputed.institutionalTelemetry.zScore) > 1.85 ? 'text-amber-300' : 'text-[#00C261]'}>
-                      Z={favorableComputed.institutionalTelemetry.zScore}σ{favorableComputed.institutionalTelemetry.squeezeActive ? ' · SQUEEZE' : ''}
-                    </strong>
-                  </div>
-                  <div className="p-2.5 rounded-xl bg-slate-950/90 border border-slate-800">
-                    <span className="text-[10px] text-slate-400 block">Stoch(14,3,3) · CCI(20)</span>
-                    <strong className="text-white">
-                      {favorableComputed.institutionalTelemetry.stochK}/{favorableComputed.institutionalTelemetry.stochD} · {favorableComputed.institutionalTelemetry.cci20}
-                    </strong>
-                  </div>
-                </div>
-              )}
-
-              {/* Grid of 5 Essential Numerical Execution Values */}
-              <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
-                <div className="p-3.5 rounded-2xl bg-slate-900/90 border border-slate-800 space-y-1">
-                  <span className="text-[10px] font-mono text-slate-400 uppercase block font-bold">Entry Price</span>
-                  <strong className="text-base font-mono text-white block">{favorableComputed.entryPrice}</strong>
-                  <span className="text-[10px] font-mono text-emerald-400">Live Candle</span>
-                </div>
-
-                <div className="p-3.5 rounded-2xl bg-red-950/40 border border-red-500/40 space-y-1">
-                  <span className="text-[10px] font-mono text-red-300 uppercase block font-bold">Stop Loss (SL)</span>
-                  <strong className="text-base font-mono text-red-400 block">{favorableComputed.stopLoss}</strong>
-                  <span className="text-[10px] font-mono text-red-300">-{favorableComputed.slPips} pips / ${favorableComputed.actualRiskUsd.toFixed(2)}</span>
-                </div>
-
-                <div className="p-3.5 rounded-2xl bg-slate-900/90 border border-slate-800 space-y-1">
-                  <span className="text-[10px] font-mono text-cyan-300 uppercase block font-bold">TP1 (50% & BE)</span>
-                  <strong className="text-base font-mono text-cyan-400 block">{favorableComputed.tp1}</strong>
-                  <span className="text-[10px] font-mono text-slate-400">Move SL to BE</span>
-                </div>
-
-                <div className="p-3.5 rounded-2xl bg-emerald-950/40 border border-emerald-500/40 space-y-1">
-                  <span className="text-[10px] font-mono text-emerald-300 uppercase block font-bold">TP2 (Final Target)</span>
-                  <strong className="text-base font-mono text-emerald-400 block">{favorableComputed.tp2}</strong>
-                  <span className="text-[10px] font-mono text-emerald-300">+{favorableComputed.tpPips} pips expansion</span>
-                </div>
-
-                <div className="p-3.5 rounded-2xl bg-slate-900/90 border border-slate-800 space-y-1">
-                  <span className="text-[10px] font-mono text-amber-300 uppercase block font-bold">Risk : Reward</span>
-                  <strong className="text-base font-mono text-[#D4AF37] block">{favorableComputed.riskReward}</strong>
-                  <span className="text-[10px] font-mono text-slate-400">
-                    {favorableComputed.lotSize.toFixed(2)} Lots ({riskConfig.riskPct}% Risk)
-                  </span>
-                </div>
-              </div>
-
-              {/* 12-Factor Institutional BUY / SELL Judgment Scorecard */}
-              <div className="p-4 rounded-2xl bg-slate-950/95 border border-[#D4AF37]/35 space-y-2.5 text-xs font-mono">
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2">
-                  <span className="text-[#D4AF37] font-bold flex items-center gap-1.5">
-                    <Sparkles className="w-3.5 h-3.5" />
-                    <span>{favorableComputed.totalFactorsCount}-Factor AI BUY/SELL Judgment ({favorableComputed.orderType})</span>
-                  </span>
-                  <span className="font-black">
-                    <span className="text-[#00C261]">BULL {favorableComputed.bullScorePct}%</span>
-                    <span className="text-slate-600 mx-1.5">vs</span>
-                    <span className="text-red-400">BEAR {favorableComputed.bearScorePct}%</span>
-                  </span>
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
-                  {favorableComputed.factorVerdicts.map((fv) => (
-                    <div
-                      key={fv.name}
-                      className={`p-2.5 rounded-xl border space-y-1 ${
-                        fv.signal === 'BUY'
-                          ? 'bg-emerald-950/25 border-emerald-500/35'
-                          : fv.signal === 'SELL'
-                          ? 'bg-red-950/25 border-red-500/35'
-                          : 'bg-amber-950/25 border-amber-500/35'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-1">
-                        <span className="text-[10px] font-bold text-slate-300 truncate">{fv.name}</span>
-                        <span
-                          className={`px-1.5 py-0.5 rounded text-[9px] font-black ${
-                            fv.signal === 'BUY'
-                              ? 'bg-[#00C261]/25 text-[#00C261]'
-                              : fv.signal === 'SELL'
-                              ? 'bg-red-500/25 text-red-300'
-                              : 'bg-amber-500/25 text-amber-300'
-                          }`}
-                        >
-                          {fv.signal}
-                        </span>
-                      </div>
-                      <p className="text-[10px] text-slate-300 leading-snug">{fv.detail}</p>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              {/* Step-by-Step MT4/MT5 Execution Instructions */}
-              <div className="p-4.5 rounded-2xl bg-slate-950 border border-slate-800 space-y-2.5">
-                <span className="text-xs font-mono font-bold text-cyan-400 uppercase tracking-wider block">
-                  How to Place This Order on {broker.toUpperCase()} MT4/MT5 Terminal:
-                </span>
-                <div className="space-y-1.5 font-mono text-xs text-slate-300">
-                  <div className="flex items-start gap-2">
-                    <span className="text-[#D4AF37] font-bold">1.</span>
-                    <span>Open MT4/MT5 → Select Symbol <strong>{favorableComputed.brokerSymbol}</strong> (Timeframe: <strong>{timeframe}</strong>) → Press F9 (New Order).</span>
-                  </div>
-                  <div className="flex items-start gap-2">
-                    <span className="text-[#D4AF37] font-bold">2.</span>
-                    <span>Order Type: <strong>{favorableComputed.orderType}</strong> (Instant Execution).</span>
-                  </div>
-                  <div className="flex items-start gap-2">
-                    <span className="text-[#D4AF37] font-bold">3.</span>
-                    <span>Volume: <strong>{favorableComputed.lotSize.toFixed(2)} lots</strong> (${favorableComputed.actualRiskUsd.toFixed(2)} / {Math.round(favorableComputed.actualRiskUsd * 130)} KES risk cap · {riskConfig.riskPct}% of ${riskConfig.accountBalanceUsd.toLocaleString()}).</span>
-                  </div>
-                  <div className="flex items-start gap-2">
-                    <span className="text-[#D4AF37] font-bold">4.</span>
-                    <span>Set Stop Loss to <strong>{favorableComputed.stopLoss}</strong> and Take Profit to <strong>{favorableComputed.tp2}</strong>.</span>
-                  </div>
-                  <div className="flex items-start gap-2">
-                    <span className="text-[#D4AF37] font-bold">5.</span>
-                    <span>When price reaches <strong>{favorableComputed.tp1}</strong>, close 50% volume and drag Stop Loss to entry price (Breakeven).</span>
-                  </div>
-                </div>
-              </div>
-
-              {/* Action Buttons: Copy SL, Copy TP, Copy All, Log Journal */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-2">
-                <button
-                  onClick={() => {
-                    navigator.clipboard.writeText(favorableComputed.stopLoss.toString());
-                    setCopiedField('sl');
-                    setTimeout(() => setCopiedField(null), 2000);
-                  }}
-                  className="py-2.5 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-red-300 border border-red-500/40 text-xs font-mono font-bold flex items-center justify-center gap-1.5 transition active:scale-95"
-                >
-                  {copiedField === 'sl' ? <Check className="w-3.5 h-3.5 text-[#00C261]" /> : <Copy className="w-3.5 h-3.5" />}
-                  <span>{copiedField === 'sl' ? 'SL Copied!' : `Copy SL: ${favorableComputed.stopLoss}`}</span>
-                </button>
-
-                <button
-                  onClick={() => {
-                    navigator.clipboard.writeText(favorableComputed.tp2.toString());
-                    setCopiedField('tp');
-                    setTimeout(() => setCopiedField(null), 2000);
-                  }}
-                  className="py-2.5 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-emerald-300 border border-emerald-500/40 text-xs font-mono font-bold flex items-center justify-center gap-1.5 transition active:scale-95"
-                >
-                  {copiedField === 'tp' ? <Check className="w-3.5 h-3.5 text-[#00C261]" /> : <Copy className="w-3.5 h-3.5" />}
-                  <span>{copiedField === 'tp' ? 'TP Copied!' : `Copy TP: ${favorableComputed.tp2}`}</span>
-                </button>
-
-                <button
-                  onClick={() => {
-                    const allText = `PIVOTFX INSTITUTIONAL ORDER TICKET\nPair: ${pair} (${favorableComputed.brokerSymbol})\nOrder: ${favorableComputed.orderType}\nEntry: ${favorableComputed.entryPrice}\nStop Loss: ${favorableComputed.stopLoss}\nTake Profit 1: ${favorableComputed.tp1}\nTake Profit 2: ${favorableComputed.tp2}\nLot Size: ${favorableComputed.lotSize.toFixed(2)} Lots ($${favorableComputed.actualRiskUsd.toFixed(2)} Max Risk)\nBroker: ${broker.toUpperCase()}\nProtection: CMA Kenya Zero Negative Balance Shield`;
-                    navigator.clipboard.writeText(allText);
-                    setCopiedField('all');
-                    setTimeout(() => setCopiedField(null), 2000);
-                  }}
-                  className="py-2.5 px-3 rounded-xl bg-[#D4AF37]/20 hover:bg-[#D4AF37] text-[#D4AF37] hover:text-black border border-[#D4AF37]/40 text-xs font-mono font-bold flex items-center justify-center gap-1.5 transition active:scale-95"
-                >
-                  {copiedField === 'all' ? <Check className="w-3.5 h-3.5 text-black" /> : <Copy className="w-3.5 h-3.5" />}
-                  <span>{copiedField === 'all' ? 'All Parameters Copied!' : 'Copy All Parameters'}</span>
-                </button>
-
-                <button
-                  onClick={() => {
-                    handleLogToJournal({
-                      pair,
-                      timeframe,
-                      price: favorableComputed.entryPrice,
-                      verdict: favorableComputed.direction === 'BUY' ? 'HIGH_PROBABILITY_BUY' : 'HIGH_PROBABILITY_SELL',
-                      confidencePercent: favorableComputed.confidence,
-                      pattern: 'Live Candlestick Re-Anchored Order',
-                      trend: favorableComputed.direction === 'BUY' ? 'Bullish Expansion' : 'Bearish Expansion',
-                      orderType: favorableComputed.orderType,
-                      stopLoss: favorableComputed.stopLoss,
-                      takeProfit: favorableComputed.tp2,
-                      tp1Price: favorableComputed.tp1,
-                      tp2Price: favorableComputed.tp2,
-                      slDistancePips: favorableComputed.slPips,
-                      tpDistancePips: favorableComputed.tpPips,
-                      riskReward: favorableComputed.riskReward,
-                      suggestedLot: favorableComputed.lotSize,
-                      actualRiskUsd: favorableComputed.actualRiskUsd,
-                      potentialGainUsd: favorableComputed.potentialGainUsd,
-                      brokerSpreadPips: favorableComputed.brokerSpread,
-                      brokerSpreadCostUsd: favorableComputed.spreadCostUsd,
-                      reasons: [
-                        `Ingested candlestick @ ${favorableComputed.entryPrice} on ${timeframe}`,
-                        `Dynamic risk shield: ${favorableComputed.lotSize.toFixed(2)} lots capped at $${favorableComputed.actualRiskUsd.toFixed(2)}`
-                      ],
-                      projection: favorableComputed.trajectory
-                    });
-                  }}
-                  className="py-2.5 px-3 rounded-xl btn-gold text-black text-xs font-mono font-bold flex items-center justify-center gap-1.5 transition active:scale-95"
-                >
-                  <ArrowRight className="w-3.5 h-3.5" />
-                  <span>Log Setup to Journal</span>
-                </button>
-              </div>
-
-              {/* ADVANCED ENTRY CONFIRMATION & SUSTAINABILITY CONTROLLER */}
-              <div className="pt-2">
                 <EntryConfirmationController
                   pair={pair}
                   computed={favorableComputed}
                   kenyaTiming={evaluatePairKenyaTiming(pair)}
                   livePrice={favorableComputed.entryPrice}
                   timeframe={timeframe}
+                  lockedOrder={view2LockedOrder}
                   ema20={Number(ema20)}
                   ema50={Number(ema50)}
                   rsi={Number(rsi)}
                   variant="focused"
                 />
               </div>
+            </div>
 
-              {/* Live Auto-Synced Expert Advisor (EA) Parameter Script */}
-              <div className="p-4 rounded-2xl bg-slate-950 border border-slate-800 space-y-2.5 font-mono text-xs">
-                <div className="flex items-center justify-between border-b border-slate-800 pb-2">
-                  <span className="text-[#D4AF37] font-bold flex items-center gap-1.5">
-                    <Bot className="w-4 h-4" />
-                    <span>Live Auto-Synced EA Script · {favorableComputed.brokerSymbol} [{timeframe}] @ {favorableComputed.entryPrice}</span>
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const eaBlock = `// PIVOTFX LIVE EA AUTO-SYNC (${pair} ${timeframe})\ninput double LotSize = ${favorableComputed.lotSize.toFixed(2)}; // $${favorableComputed.actualRiskUsd.toFixed(2)} / ${Math.round(favorableComputed.actualRiskUsd * 130)} KES Cap\ninput double EntryPrice = ${favorableComputed.entryPrice};\ninput double StopLoss = ${favorableComputed.stopLoss};\ninput double TakeProfit_1 = ${favorableComputed.tp1};\ninput double TakeProfit_2 = ${favorableComputed.tp2};\n// Direction: ${favorableComputed.orderType} | 20EMA: ${ema20} | 50EMA: ${ema50} | RSI: ${rsi}`;
-                      navigator.clipboard.writeText(eaBlock);
-                      setCopiedManualEa(true);
-                      setTimeout(() => setCopiedManualEa(false), 2000);
-                    }}
-                    className="px-3 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-[#D4AF37] border border-[#D4AF37]/40 text-[11px] font-bold flex items-center gap-1 transition"
-                  >
-                    {copiedManualEa ? <Check className="w-3.5 h-3.5 text-[#00C261]" /> : <Copy className="w-3.5 h-3.5" />}
-                    <span>{copiedManualEa ? 'EA Copied!' : 'Copy Live EA'}</span>
-                  </button>
-                </div>
-                <pre className="p-3 rounded-xl bg-black/70 border border-slate-800/80 text-[11px] text-emerald-300 overflow-x-auto leading-relaxed tabular-nums">
-{`// Auto-Synced to Latest Candle: ${pair} [${timeframe}] | ${favorableComputed.orderType} | Confidence: ${favorableComputed.confidence}%
-input double LotSize = ${favorableComputed.lotSize.toFixed(2)};        // $${favorableComputed.actualRiskUsd.toFixed(2)} / ${Math.round(favorableComputed.actualRiskUsd * 130)} KES Max Risk Shield
-input double EntryPrice = ${favorableComputed.entryPrice};
-input double StopLoss = ${favorableComputed.stopLoss};   // -${favorableComputed.slPips} pips ($${favorableComputed.actualRiskUsd.toFixed(2)} risk)
-input double TakeProfit_1 = ${favorableComputed.tp1}; // Close 50% & Move SL to Entry
-input double TakeProfit_2 = ${favorableComputed.tp2}; // Final Institutional Target (+${favorableComputed.tpPips} pips)`}
-                </pre>
-              </div>
-
-              {/* Real-Time Super AI Tactical Note + Persistent Custom Trader Notes */}
-              <div className="p-4 rounded-2xl bg-slate-950 border border-slate-800 space-y-3 font-mono text-xs">
-                <div className="flex items-center justify-between gap-2 flex-wrap border-b border-slate-800 pb-2">
-                  <div className="flex items-center gap-2 text-[#D4AF37] font-bold">
-                    <Sparkles className="w-4 h-4 shrink-0" />
-                    <span>
-                      {superAiNotes[pair]?.headline || `Live Auto-Synced Tactical Note · ${pair} (${timeframe})`}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-2">
+            {/* CLEAN WORKSPACE SUB-TABS BELOW CHART FOR UNCLUTTERED ANALYSIS */}
+            <div className="rounded-3xl border border-slate-800 bg-[#0A1020] p-4 sm:p-6 space-y-4">
+              <div className="flex items-center justify-between flex-wrap gap-2 border-b border-slate-800 pb-3">
+                <div className="flex items-center gap-1.5 overflow-x-auto">
+                  {(
+                    [
+                      { id: 'TICKET', label: 'Ticket & Levels' },
+                      { id: 'RISK_AI', label: 'Risk Sizer & Deep AI' },
+                      { id: 'FACTORS', label: `${favorableComputed.totalFactorsCount}-Factor Matrix & Notes` },
+                      { id: 'MT5_EA', label: 'TradingView & MQL5/MQL4 EA' }
+                    ] as const
+                  ).map((sub) => (
                     <button
+                      key={sub.id}
                       type="button"
-                      onClick={() => globalLiveStream.setSuperAiAuto(!superAiAuto)}
-                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition whitespace-nowrap ${
-                        superAiAuto
-                          ? 'bg-emerald-950/70 text-[#00C261] border-[#00C261]/50'
-                          : 'bg-slate-900 text-slate-400 border-slate-700'
+                      onClick={() => setView2SubTab(sub.id)}
+                      className={`px-3.5 py-2 rounded-xl text-xs font-mono font-bold transition whitespace-nowrap shrink-0 ${
+                        view2SubTab === sub.id
+                          ? 'bg-[#D4AF37] text-black font-black'
+                          : 'bg-slate-900 text-slate-400 hover:text-white border border-slate-800'
                       }`}
                     >
-                      Super AI Auto: {superAiAuto ? 'ON' : 'OFF'}
+                      {sub.label}
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => void globalLiveStream.fetchSuperAiNoteForPair(pair, timeframe, true)}
-                      className="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-[#D4AF37] border border-slate-700 text-[11px] font-bold transition whitespace-nowrap"
-                    >
-                      Refresh AI Note
-                    </button>
-                  </div>
+                  ))}
                 </div>
-
-                <p className="text-slate-200 leading-relaxed">
-                  {superAiNotes[pair]?.note || liveAutoNotes}
-                </p>
-
-                <div className="space-y-1.5 pt-1">
-                  <div className="flex items-center justify-between text-[11px] text-slate-400">
-                    <label htmlFor="scanner-custom-notes" className="font-bold">
-                      My Persistent Execution Notes (Saved Locally):
-                    </label>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setTraderNotes((prev) =>
-                          prev
-                            ? `${prev} · [${pair} @ ${favorableComputed.entryPrice}: SL ${favorableComputed.stopLoss} / TP2 ${favorableComputed.tp2}]`
-                            : `${pair} (${favorableComputed.orderType}) @ ${favorableComputed.entryPrice} — SL ${favorableComputed.stopLoss}, TP2 ${favorableComputed.tp2}`
-                        )
-                      }
-                      className="text-[#D4AF37] hover:text-white font-bold"
-                    >
-                      + Append Current Setup
-                    </button>
-                  </div>
-                  <input
-                    id="scanner-custom-notes"
-                    type="text"
-                    value={traderNotes}
-                    onChange={(e) => setTraderNotes(e.target.value)}
-                    placeholder="Record your personal checklist or invalidation notes (never overwritten by stream)..."
-                    className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white text-xs focus:border-[#D4AF37] outline-none"
-                  />
-                </div>
+                <span className="text-[11px] font-mono text-emerald-400 font-bold tabular-nums">
+                  {favorableComputed.orderType} · {favorableComputed.confidence}% Confidence · R:R {favorableComputed.riskReward}
+                </span>
               </div>
+
+              {view2SubTab === 'TICKET' && (
+                <div className="space-y-4 tabular-nums">
+                  {/* Live Candle Price Override Bar */}
+                  <div className="p-4 rounded-2xl bg-slate-950 border border-slate-800 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-xs font-mono font-bold text-[#D4AF37] uppercase flex items-center gap-1.5">
+                        <Target className="w-4 h-4" />
+                        <span>Live Candlestick Quote Input ({feedSyncedAt})</span>
+                      </span>
+                      {userLockedCandlePrice && (
+                        <button
+                          type="button"
+                          onClick={handleSyncLiveQuotes}
+                          className="px-2.5 py-1 rounded-lg bg-emerald-950 hover:bg-emerald-900 text-[#00C261] border border-[#00C261]/50 text-[11px] font-mono font-bold whitespace-nowrap"
+                        >
+                          Unlock &amp; Sync Live API
+                        </button>
+                      )}
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 text-xs items-end">
+                      <div className="space-y-1">
+                        <label className="text-[11px] font-mono text-slate-400 uppercase font-bold block">Last Candle Price</label>
+                        <input
+                          type="number"
+                          step="any"
+                          value={currentPrice}
+                          onChange={(e) => handleLiveCandlePriceEdit(e.target.value)}
+                          className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white font-mono font-bold text-sm focus:border-[#D4AF37] outline-none"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <label className="text-[11px] font-mono text-slate-400 uppercase font-bold block">20 EMA</label>
+                        <input
+                          type="number"
+                          step="any"
+                          value={ema20}
+                          onChange={(e) => setEma20(parseFloat(e.target.value) || 0)}
+                          className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white font-mono text-xs focus:border-[#D4AF37] outline-none"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <label className="text-[11px] font-mono text-slate-400 uppercase font-bold block">50 EMA</label>
+                        <input
+                          type="number"
+                          step="any"
+                          value={ema50}
+                          onChange={(e) => setEma50(parseFloat(e.target.value) || 0)}
+                          className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white font-mono text-xs focus:border-[#D4AF37] outline-none"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <label className="text-[11px] font-mono text-slate-400 uppercase font-bold block">RSI (14)</label>
+                        <input
+                          type="number"
+                          step="any"
+                          value={rsi}
+                          onChange={(e) => setRsi(parseFloat(e.target.value) || 0)}
+                          className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white font-mono text-xs focus:border-[#D4AF37] outline-none"
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleRunAnalysis('deep_ai')}
+                        className="w-full py-2.5 px-3 rounded-xl btn-gold text-black font-black text-xs uppercase tracking-wider flex items-center justify-center gap-1.5 whitespace-nowrap"
+                      >
+                        <RefreshCw className="w-3.5 h-3.5" />
+                        <span>Reanalyse</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* 5 Execution Numbers + MT5 Bid/Ask Clarity */}
+                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+                    <div className="p-3 rounded-2xl bg-slate-900 border border-slate-800 space-y-0.5">
+                      <span className="text-[10px] font-mono text-slate-400 uppercase block font-bold">
+                        {favorableComputed.direction === 'BUY' ? 'MT5 Fill (ASK)' : 'MT5 Fill (BID)'}
+                      </span>
+                      <strong className="text-base font-mono text-white block">{favorableComputed.executionFillPrice}</strong>
+                      <span className="text-[10px] font-mono text-emerald-400">
+                        Limit: {favorableComputed.advisoryEntryPrice} · Sprd {favorableComputed.brokerSpread}p
+                      </span>
+                    </div>
+                    <div className="p-3 rounded-2xl bg-red-950/35 border border-red-500/40 space-y-0.5">
+                      <span className="text-[10px] font-mono text-red-300 uppercase block font-bold">Stop Loss (SL)</span>
+                      <strong className="text-base font-mono text-red-400 block">{favorableComputed.stopLoss}</strong>
+                      <span className="text-[10px] font-mono text-red-300">-{favorableComputed.slPips}p · ${favorableComputed.actualRiskUsd.toFixed(2)}</span>
+                    </div>
+                    <div className="p-3 rounded-2xl bg-slate-900 border border-slate-800 space-y-0.5">
+                      <span className="text-[10px] font-mono text-cyan-300 uppercase block font-bold">TP1 (50% BE)</span>
+                      <strong className="text-base font-mono text-cyan-400 block">{favorableComputed.tp1}</strong>
+                      <span className="text-[10px] font-mono text-slate-400">Move SL to Entry</span>
+                    </div>
+                    <div className="p-3 rounded-2xl bg-emerald-950/35 border border-emerald-500/40 space-y-0.5">
+                      <span className="text-[10px] font-mono text-emerald-300 uppercase block font-bold">TP2 (Target)</span>
+                      <strong className="text-base font-mono text-emerald-400 block">{favorableComputed.tp2}</strong>
+                      <span className="text-[10px] font-mono text-emerald-300">+{favorableComputed.tpPips}p (+${favorableComputed.netProfitUsd.toFixed(2)})</span>
+                    </div>
+                    <div className="p-3 rounded-2xl bg-slate-900 border border-slate-800 space-y-0.5">
+                      <span className="text-[10px] font-mono text-amber-300 uppercase block font-bold">48H TP3 · R:R</span>
+                      <strong className="text-base font-mono text-[#D4AF37] block">{favorableComputed.tp3}</strong>
+                      <span className="text-[10px] font-mono text-slate-400">{favorableComputed.riskReward} · {favorableComputed.lotSize.toFixed(2)} lots</span>
+                    </div>
+                  </div>
+
+                  {/* Multi-Horizon Trajectory Strip */}
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5 font-mono">
+                    {favorableComputed.trajectoryHorizons.map((step) => (
+                      <div key={step.horizon} className="p-3 rounded-xl bg-slate-950 border border-slate-800 space-y-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[10px] text-[#D4AF37] font-black">{step.horizon}</span>
+                          <span className="text-[10px] text-[#00C261] font-bold">+${step.netProfitUsd.toFixed(2)}</span>
+                        </div>
+                        <div className="text-xs font-black text-white">
+                          @ {step.targetPrice} ({favorableComputed.direction === 'BUY' ? `+${step.targetPips}p` : `-${step.targetPips}p`})
+                        </div>
+                        <p className="text-[10px] text-slate-400 leading-snug">{step.driverSummary}</p>
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* Strategy Playbook & Persistent Pre-Trade Execution Notes */}
+                  <div className="p-4 rounded-2xl bg-slate-950 border border-slate-800 space-y-3 text-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2">
+                      <div className="flex items-center gap-2 font-mono font-bold text-[#D4AF37]">
+                        <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                        <span>Execution Notes · {favorableComputed.recommendedStrategy}</span>
+                      </div>
+                      <span className="font-mono text-[11px] text-cyan-300">
+                        BID {favorableComputed.bidPrice} · ASK {favorableComputed.askPrice} · Hard Exit {favorableComputed.invalidationLevel}
+                      </span>
+                    </div>
+
+                    <ul className="space-y-1.5 text-[11px] text-slate-300 font-sans">
+                      {favorableComputed.executionNotes.map((noteItem, idx) => (
+                        <li key={idx} className="flex items-start gap-2">
+                          <span className="text-[#00C261] font-mono font-bold shrink-0">0{idx + 1}.</span>
+                          <span>{noteItem}</span>
+                        </li>
+                      ))}
+                    </ul>
+
+                    <div className="pt-2 border-t border-slate-800/80 space-y-1.5 font-mono">
+                      <div className="flex items-center justify-between gap-2 text-[11px] text-slate-400 flex-wrap">
+                        <label htmlFor="ticket-personal-notes" className="font-bold">
+                          Trader Execution Scratchpad (Saved):
+                        </label>
+                        <div className="flex items-center gap-3">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setTraderNotes((prev) =>
+                                prev
+                                  ? `${prev} · [${pair} ${favorableComputed.direction} @ ${favorableComputed.executionFillPrice}: SL ${favorableComputed.stopLoss} / TP2 ${favorableComputed.tp2}]`
+                                  : `${pair} (${favorableComputed.recommendedStrategy}) ${favorableComputed.direction} @ ${favorableComputed.executionFillPrice} — SL ${favorableComputed.stopLoss}, TP1 ${favorableComputed.tp1}, TP2 ${favorableComputed.tp2}`
+                              )
+                            }
+                            className="text-[#D4AF37] hover:text-white font-bold"
+                          >
+                            + Stamp Current Setup
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const playbookPacket = `${pair} (${timeframe}) | ${favorableComputed.recommendedStrategy}\n${favorableComputed.executionNotes.join('\n')}${traderNotes ? `\nTrader Note: ${traderNotes}` : ''}`;
+                              navigator.clipboard.writeText(playbookPacket);
+                              setCopiedField('notes');
+                              setTimeout(() => setCopiedField(null), 2000);
+                            }}
+                            className="text-cyan-300 hover:text-white font-bold"
+                          >
+                            {copiedField === 'notes' ? 'Notes Copied ✓' : 'Copy Plan + Notes'}
+                          </button>
+                        </div>
+                      </div>
+                      <input
+                        id="ticket-personal-notes"
+                        type="text"
+                        value={traderNotes}
+                        onChange={(e) => setTraderNotes(e.target.value)}
+                        placeholder="Add candle close, CRT purge, FVG or personal risk note..."
+                        className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white text-xs focus:border-[#D4AF37] outline-none"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Sharpened Execution Action Row: Stage Limit / Market Execute / Copy / Journal */}
+                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+                    <button
+                      type="button"
+                      disabled={favorableComputed.executionReadiness === 'NO_TRADE_CLOSED'}
+                      onClick={() => {
+                        const armed = globalLiveStream.armPendingLimitOrder({
+                          pair,
+                          direction: favorableComputed.direction,
+                          limitEntryPrice: favorableComputed.advisoryEntryPrice ?? favorableComputed.entryPrice,
+                          timeframe,
+                          broker,
+                          lotSize: favorableComputed.lotSize
+                        });
+                        if (armed) {
+                          setChatSyncedNotification(
+                            `Armed ${armed.direction} LIMIT ${pair} @ ${armed.limitEntryPrice} (Auto-cancels @ ${armed.invalidationPrice})`
+                          );
+                          setTimeout(() => setChatSyncedNotification(null), 3500);
+                        }
+                      }}
+                      className="py-2.5 px-3 rounded-xl bg-amber-500/20 hover:bg-amber-400 disabled:opacity-40 disabled:cursor-not-allowed text-amber-300 hover:text-black border border-amber-400/50 text-xs font-mono font-bold flex items-center justify-center gap-1.5 transition whitespace-nowrap"
+                    >
+                      <span>Stage Limit @ {favorableComputed.advisoryEntryPrice}</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={favorableComputed.executionReadiness === 'NO_TRADE_CLOSED'}
+                      onClick={() => {
+                        const ord = globalLiveStream.loadMarketOrder({
+                          pair,
+                          direction: favorableComputed.direction,
+                          timeframe,
+                          broker,
+                          lotSize: favorableComputed.lotSize,
+                          autoTrailEnabled: true
+                        });
+                        if (ord) {
+                          setChatSyncedNotification(
+                            `Executed ${ord.direction} ${ord.pair} @ ${ord.entryPrice} · SL ${ord.stopLoss} · TP2 ${ord.tp2}`
+                          );
+                          setTimeout(() => setChatSyncedNotification(null), 3500);
+                        }
+                      }}
+                      className={`py-2.5 px-3 rounded-xl text-xs font-mono font-black flex items-center justify-center gap-1.5 transition whitespace-nowrap disabled:opacity-40 disabled:cursor-not-allowed ${
+                        favorableComputed.direction === 'BUY'
+                          ? 'bg-[#00C261] hover:bg-[#00dc6e] text-black'
+                          : 'bg-red-600 hover:bg-red-500 text-white'
+                      }`}
+                    >
+                      <span>Execute {favorableComputed.direction}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigator.clipboard.writeText(favorableComputed.stopLoss.toString());
+                        setCopiedField('sl');
+                        setTimeout(() => setCopiedField(null), 2000);
+                      }}
+                      className="py-2.5 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-red-300 border border-red-500/40 text-xs font-mono font-bold flex items-center justify-center gap-1.5 transition whitespace-nowrap"
+                    >
+                      {copiedField === 'sl' ? <Check className="w-3.5 h-3.5 text-[#00C261]" /> : <Copy className="w-3.5 h-3.5" />}
+                      <span>{copiedField === 'sl' ? 'SL Copied' : `Copy SL: ${favorableComputed.stopLoss}`}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigator.clipboard.writeText(favorableComputed.tp2.toString());
+                        setCopiedField('tp');
+                        setTimeout(() => setCopiedField(null), 2000);
+                      }}
+                      className="py-2.5 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-emerald-300 border border-emerald-500/40 text-xs font-mono font-bold flex items-center justify-center gap-1.5 transition whitespace-nowrap"
+                    >
+                      {copiedField === 'tp' ? <Check className="w-3.5 h-3.5 text-[#00C261]" /> : <Copy className="w-3.5 h-3.5" />}
+                      <span>{copiedField === 'tp' ? 'TP Copied' : `Copy TP: ${favorableComputed.tp2}`}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const allText = `${favorableComputed.brokerSymbol} ${favorableComputed.orderType} | Fill: ${favorableComputed.executionFillPrice} | SL: ${favorableComputed.stopLoss} | TP1: ${favorableComputed.tp1} | TP2: ${favorableComputed.tp2} | ${favorableComputed.lotSize.toFixed(2)} Lots`;
+                        navigator.clipboard.writeText(allText);
+                        setCopiedField('all');
+                        setTimeout(() => setCopiedField(null), 2000);
+                      }}
+                      className="py-2.5 px-3 rounded-xl bg-[#D4AF37]/20 hover:bg-[#D4AF37] text-[#D4AF37] hover:text-black border border-[#D4AF37]/40 text-xs font-mono font-bold flex items-center justify-center gap-1.5 transition whitespace-nowrap"
+                    >
+                      {copiedField === 'all' ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                      <span>{copiedField === 'all' ? 'Copied Ticket' : 'Copy Ticket'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        handleLogToJournal({
+                          pair,
+                          timeframe,
+                          price: favorableComputed.entryPrice,
+                          verdict: favorableComputed.direction === 'BUY' ? 'HIGH_PROBABILITY_BUY' : 'HIGH_PROBABILITY_SELL',
+                          confidencePercent: favorableComputed.confidence,
+                          pattern: favorableComputed.recommendedStrategy,
+                          trend: favorableComputed.direction === 'BUY' ? 'Bullish Expansion' : 'Bearish Expansion',
+                          orderType: favorableComputed.orderType,
+                          stopLoss: favorableComputed.stopLoss,
+                          takeProfit: favorableComputed.tp2,
+                          tp1Price: favorableComputed.tp1,
+                          tp2Price: favorableComputed.tp2,
+                          slDistancePips: favorableComputed.slPips,
+                          tpDistancePips: favorableComputed.tpPips,
+                          riskReward: favorableComputed.riskReward,
+                          suggestedLot: favorableComputed.lotSize,
+                          actualRiskUsd: favorableComputed.actualRiskUsd,
+                          potentialGainUsd: favorableComputed.potentialGainUsd,
+                          brokerSpreadPips: favorableComputed.brokerSpread,
+                          brokerSpreadCostUsd: favorableComputed.spreadCostUsd,
+                          reasons: [
+                            `Setup: ${favorableComputed.recommendedStrategy} @ ${favorableComputed.executionFillPrice} (${timeframe})`,
+                            `Risk shield: ${favorableComputed.lotSize.toFixed(2)} lots capped at $${favorableComputed.actualRiskUsd.toFixed(2)}`
+                          ],
+                          projection: favorableComputed.trajectory
+                        });
+                      }}
+                      className="py-2.5 px-3 rounded-xl btn-gold text-black text-xs font-mono font-bold flex items-center justify-center gap-1.5 transition whitespace-nowrap"
+                    >
+                      <ArrowRight className="w-3.5 h-3.5" />
+                      <span>Log Journal</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {view2SubTab === 'RISK_AI' && (
+                <div className="space-y-4">
+                  <DeepScanVerificationPanel
+                    pair={pair}
+                    timeframe={timeframe}
+                    computed={favorableComputed}
+                    deepAudit={deepAudits[pair]}
+                    isVerifying={Boolean(isDeepVerifyingPair[pair])}
+                    onRunDeepVerify={() =>
+                      void globalLiveStream.verifyMarketDeepScan(
+                        pair,
+                        timeframe,
+                        broker,
+                        biasOverride === 'AUTO' ? undefined : biasOverride
+                      )
+                    }
+                  />
+                  <DynamicPositionSizeCalculator pair={pair} computed={favorableComputed} />
+                </div>
+              )}
+
+              {view2SubTab === 'FACTORS' && (
+                <div className="space-y-4">
+                  {favorableComputed.institutionalTelemetry && (
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-[11px] font-mono">
+                      <div className="p-2.5 rounded-xl bg-slate-950 border border-slate-800">
+                        <span className="text-[10px] text-slate-400 block">Sniper Limit EP (OTE)</span>
+                        <strong className="text-[#D4AF37]">{favorableComputed.advisoryEntryPrice}</strong>
+                      </div>
+                      <div className="p-2.5 rounded-xl bg-slate-950 border border-slate-800">
+                        <span className="text-[10px] text-slate-400 block">24H Pivots (S1 / P / R1)</span>
+                        <strong className="text-cyan-300">
+                          {favorableComputed.institutionalTelemetry.pivotLevels.s1} / {favorableComputed.institutionalTelemetry.pivotLevels.pivot} / {favorableComputed.institutionalTelemetry.pivotLevels.r1}
+                        </strong>
+                      </div>
+                      <div className="p-2.5 rounded-xl bg-slate-950 border border-slate-800">
+                        <span className="text-[10px] text-slate-400 block">Z-Score &amp; Squeeze</span>
+                        <strong className={Math.abs(favorableComputed.institutionalTelemetry.zScore) > 1.85 ? 'text-amber-300' : 'text-[#00C261]'}>
+                          Z={favorableComputed.institutionalTelemetry.zScore}σ{favorableComputed.institutionalTelemetry.squeezeActive ? ' · SQUEEZE' : ''}
+                        </strong>
+                      </div>
+                      <div className="p-2.5 rounded-xl bg-slate-950 border border-slate-800">
+                        <span className="text-[10px] text-slate-400 block">Stoch(14,3,3) · CCI(20)</span>
+                        <strong className="text-white">
+                          {favorableComputed.institutionalTelemetry.stochK}/{favorableComputed.institutionalTelemetry.stochD} · {favorableComputed.institutionalTelemetry.cci20}
+                        </strong>
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="p-4 rounded-2xl bg-slate-950 border border-slate-800 space-y-2.5 text-xs font-mono">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2">
+                      <span className="text-[#D4AF37] font-bold flex items-center gap-1.5">
+                        <Sparkles className="w-3.5 h-3.5" />
+                        <span>{favorableComputed.totalFactorsCount}-Factor Confluence ({favorableComputed.orderType})</span>
+                      </span>
+                      <span className="font-black">
+                        <span className="text-[#00C261]">BULL {favorableComputed.bullScorePct}%</span>
+                        <span className="text-slate-600 mx-1.5">vs</span>
+                        <span className="text-red-400">BEAR {favorableComputed.bearScorePct}%</span>
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+                      {favorableComputed.factorVerdicts.map((fv) => (
+                        <div
+                          key={fv.name}
+                          className={`p-2.5 rounded-xl border space-y-1 ${
+                            fv.signal === 'BUY'
+                              ? 'bg-emerald-950/25 border-emerald-500/35'
+                              : fv.signal === 'SELL'
+                              ? 'bg-red-950/25 border-red-500/35'
+                              : 'bg-amber-950/25 border-amber-500/35'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-1">
+                            <span className="text-[10px] font-bold text-slate-300 truncate">{fv.name}</span>
+                            <span
+                              className={`px-1.5 py-0.5 rounded text-[9px] font-black ${
+                                fv.signal === 'BUY'
+                                  ? 'bg-[#00C261]/25 text-[#00C261]'
+                                  : fv.signal === 'SELL'
+                                  ? 'bg-red-500/25 text-red-300'
+                                  : 'bg-amber-500/25 text-amber-300'
+                              }`}
+                            >
+                              {fv.signal}
+                            </span>
+                          </div>
+                          <p className="text-[10px] text-slate-300 leading-snug">{fv.detail}</p>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Super AI Tactical Note + Persistent Notes */}
+                  <div className="p-4 rounded-2xl bg-slate-950 border border-slate-800 space-y-3 font-mono text-xs">
+                    <div className="flex items-center justify-between gap-2 flex-wrap border-b border-slate-800 pb-2">
+                      <div className="flex items-center gap-2 text-[#D4AF37] font-bold">
+                        <Sparkles className="w-4 h-4 shrink-0" />
+                        <span>{superAiNotes[pair]?.headline || `Tactical Note · ${pair} (${timeframe})`}</span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => globalLiveStream.setSuperAiAuto(!superAiAuto)}
+                          className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition whitespace-nowrap ${
+                            superAiAuto
+                              ? 'bg-emerald-950/70 text-[#00C261] border-[#00C261]/50'
+                              : 'bg-slate-900 text-slate-400 border-slate-700'
+                          }`}
+                        >
+                          Super AI: {superAiAuto ? 'ON' : 'OFF'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void globalLiveStream.fetchSuperAiNoteForPair(pair, timeframe, true)}
+                          className="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-[#D4AF37] border border-slate-700 text-[11px] font-bold transition whitespace-nowrap"
+                        >
+                          Refresh Note
+                        </button>
+                      </div>
+                    </div>
+                    <p className="text-slate-200 leading-relaxed">{superAiNotes[pair]?.note || liveAutoNotes}</p>
+                    <div className="space-y-1.5 pt-1">
+                      <div className="flex items-center justify-between text-[11px] text-slate-400">
+                        <label htmlFor="scanner-custom-notes" className="font-bold">Personal Execution Notes:</label>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setTraderNotes((prev) =>
+                              prev
+                                ? `${prev} · [${pair} @ ${favorableComputed.entryPrice}: SL ${favorableComputed.stopLoss} / TP2 ${favorableComputed.tp2}]`
+                                : `${pair} (${favorableComputed.orderType}) @ ${favorableComputed.entryPrice} — SL ${favorableComputed.stopLoss}, TP2 ${favorableComputed.tp2}`
+                            )
+                          }
+                          className="text-[#D4AF37] hover:text-white font-bold"
+                        >
+                          + Append Current Setup
+                        </button>
+                      </div>
+                      <input
+                        id="scanner-custom-notes"
+                        type="text"
+                        value={traderNotes}
+                        onChange={(e) => setTraderNotes(e.target.value)}
+                        placeholder="Record personal invalidation or checklist notes..."
+                        className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-white text-xs focus:border-[#D4AF37] outline-none"
+                      />
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {view2SubTab === 'MT5_EA' && (
+                <div className="space-y-4">
+                  <div className="p-4 rounded-2xl bg-slate-950 border border-slate-800 space-y-3 font-mono text-xs">
+                    <div className="flex items-center justify-between flex-wrap gap-2 border-b border-slate-800 pb-2">
+                      <span className="text-[#D4AF37] font-bold flex items-center gap-1.5">
+                        <Bot className="w-4 h-4" />
+                        <span>Live MQL5 / MQL4 EA Script · {favorableComputed.brokerSymbol} [{timeframe}]</span>
+                      </span>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            navigator.clipboard.writeText(generateMql5Script(view2AdCard));
+                            setCopiedManualEa(true);
+                            setTimeout(() => setCopiedManualEa(false), 2000);
+                          }}
+                          className="px-3 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-[#D4AF37] border border-[#D4AF37]/40 text-[11px] font-bold flex items-center gap-1"
+                        >
+                          {copiedManualEa ? <Check className="w-3.5 h-3.5 text-[#00C261]" /> : <Copy className="w-3.5 h-3.5" />}
+                          <span>{copiedManualEa ? 'Copied MQL5' : 'Copy MQL5'}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setActiveEaModalCard(view2AdCard)}
+                          className="px-3 py-1 rounded-lg btn-gold text-black text-[11px] font-black flex items-center gap-1"
+                        >
+                          <FileCode className="w-3.5 h-3.5" />
+                          <span>Export .mq5 / .mq4 / .set</span>
+                        </button>
+                      </div>
+                    </div>
+                    <pre className="p-3 rounded-xl bg-black/70 border border-slate-800 text-[11px] text-emerald-300 overflow-x-auto leading-relaxed tabular-nums max-h-56 overflow-y-auto">
+                      {generateMql5Script(view2AdCard)}
+                    </pre>
+                  </div>
+
+                  <div id="scanner-tradingview-panel" className="rounded-2xl border border-slate-800 overflow-hidden bg-slate-950">
+                    <div className="p-3 bg-slate-900/90 border-b border-slate-800 flex items-center justify-between text-xs font-mono">
+                      <div className="flex items-center gap-2">
+                        <BarChart3 className="w-4 h-4 text-[#D4AF37]" />
+                        <span className="font-bold text-white">External TradingView Feed: {pair} [{timeframe}]</span>
+                      </div>
+                      <span className="text-[11px] text-[#D4AF37] font-bold">Auto-Synced ({feedSyncedAt})</span>
+                    </div>
+                    <TradingViewEmbedWidget
+                      pair={pair}
+                      timeframe={timeframe}
+                      onPairChange={(newPair) => handleSwitchPairAndSyncRealData(newPair)}
+                      onTimeframeChange={(newTf) => handleSwitchPairAndSyncRealData(pair, undefined, newTf)}
+                    />
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         );
@@ -4843,7 +4956,7 @@ Broker: ${broker.toUpperCase()}`;
               className="px-6 py-2.5 rounded-xl btn-gold text-black font-black text-xs font-mono uppercase tracking-wider flex items-center gap-2 shadow-lg hover:scale-105 active:scale-95 transition"
             >
               <ArrowLeft className="w-4 h-4" />
-              <span>← Return to Scanner Hub</span>
+              <span>Return to Scanner Hub</span>
             </button>
           </div>
         </div>
@@ -4874,12 +4987,13 @@ Broker: ${broker.toUpperCase()}`;
                   <h3 className="text-sm sm:text-base font-bold text-white uppercase tracking-wider">
                     MT4 / MT5 Algorithmic Order Script Exporter
                   </h3>
-                  <span className="text-[11px] text-[#D4AF37] font-bold">
-                    {activeEaModalCard.direction} {activeEaModalCard.pair} • 0.01 Micro Lot ($2.00 / 260 KES Hard Cap)
+                  <span className="text-[11px] text-[#D4AF37] font-bold tabular-nums">
+                    {activeEaModalCard.direction} {activeEaModalCard.pair} · {activeEaModalCard.lotSize.toFixed(2)} Lots (${activeEaModalCard.actualRiskUsd.toFixed(2)} / {Math.round(activeEaModalCard.actualRiskUsd * 130)} KES Max Risk)
                   </span>
                 </div>
               </div>
               <button
+                type="button"
                 onClick={() => setActiveEaModalCard(null)}
                 className="w-8 h-8 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white flex items-center justify-center text-sm transition"
               >
@@ -4888,7 +5002,7 @@ Broker: ${broker.toUpperCase()}`;
             </div>
 
             {/* Execution Parameter Badges */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center text-[11px]">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center text-[11px] tabular-nums">
               <div className="p-2 rounded-xl bg-slate-900 border border-slate-800">
                 <span className="text-[9px] text-slate-500 uppercase block">Symbol</span>
                 <span className="font-bold text-white">{activeEaModalCard.brokerSymbol}</span>
@@ -4907,68 +5021,90 @@ Broker: ${broker.toUpperCase()}`;
               </div>
             </div>
 
-            {/* MQL4 Script Code View */}
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between text-[11px]">
-                <span className="text-slate-400 font-bold uppercase">Pre-Compiled MQL4 Execution Script:</span>
+            {/* MQL5 (MT5) vs MQL4 (MT4) Switcher */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2 flex-wrap text-[11px]">
+                <div className="flex items-center gap-1 bg-slate-900 p-1 rounded-xl border border-slate-800">
+                  {(['MQL5', 'MQL4'] as const).map((lang) => (
+                    <button
+                      key={lang}
+                      type="button"
+                      onClick={() => setEaScriptLang(lang)}
+                      className={`px-3 py-1 rounded-lg font-black transition ${
+                        eaScriptLang === lang ? 'bg-[#D4AF37] text-black' : 'text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      {lang === 'MQL5' ? 'MQL5 (MT5 CTrade)' : 'MQL4 (MT4 Script)'}
+                    </button>
+                  ))}
+                </div>
                 <span className="text-[#00C261] font-bold">1-Click MetaTrader Ready</span>
               </div>
-              <pre className="p-3.5 rounded-2xl bg-black border border-slate-800 text-slate-300 text-[10px] sm:text-[11px] leading-relaxed max-h-52 overflow-y-auto selection:bg-[#D4AF37]/40">
-                {generateMql4Script(activeEaModalCard)}
+              <pre className="p-3.5 rounded-2xl bg-black border border-slate-800 text-slate-300 text-[10px] sm:text-[11px] leading-relaxed max-h-52 overflow-y-auto selection:bg-[#D4AF37]/40 tabular-nums">
+                {eaScriptLang === 'MQL5' ? generateMql5Script(activeEaModalCard) : generateMql4Script(activeEaModalCard)}
               </pre>
             </div>
 
             {/* Download & Copy Buttons */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">
               <button
+                type="button"
                 onClick={() => {
-                  navigator.clipboard.writeText(generateMql4Script(activeEaModalCard));
-                  setChatSyncedNotification('✓ Copied MQL4 script to clipboard!');
+                  const source =
+                    eaScriptLang === 'MQL5'
+                      ? generateMql5Script(activeEaModalCard)
+                      : generateMql4Script(activeEaModalCard);
+                  navigator.clipboard.writeText(source);
+                  setChatSyncedNotification(`Copied ${eaScriptLang} script to clipboard.`);
                   setTimeout(() => setChatSyncedNotification(null), 2500);
                 }}
-                className="py-2.5 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-700 text-xs font-bold flex items-center justify-center gap-1.5 transition active:scale-95"
+                className="py-2.5 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-700 text-xs font-bold flex items-center justify-center gap-1.5 transition"
               >
                 <Copy className="w-3.5 h-3.5 text-[#D4AF37]" />
-                <span>Copy MQL4 Source</span>
+                <span>Copy {eaScriptLang} Source</span>
               </button>
 
               <button
+                type="button"
                 onClick={() => {
-                  const filename = `PivotFX_${activeEaModalCard.pair.replace('/', '')}_Script.mq4`;
-                  handleDownloadFile(generateMql4Script(activeEaModalCard), filename, 'text/plain');
+                  const isMt5 = eaScriptLang === 'MQL5';
+                  const filename = `PivotFX_${activeEaModalCard.pair.replace('/', '')}_Script.${isMt5 ? 'mq5' : 'mq4'}`;
+                  const source = isMt5 ? generateMql5Script(activeEaModalCard) : generateMql4Script(activeEaModalCard);
+                  handleDownloadFile(source, filename, 'text/plain');
                 }}
-                className="py-2.5 px-3 rounded-xl bg-purple-950/50 hover:bg-purple-900/70 text-purple-200 border border-purple-800 text-xs font-bold flex items-center justify-center gap-1.5 transition active:scale-95 shadow-md"
+                className="py-2.5 px-3 rounded-xl bg-cyan-950/60 hover:bg-cyan-900/70 text-cyan-200 border border-cyan-500/40 text-xs font-bold flex items-center justify-center gap-1.5 transition"
               >
-                <Download className="w-3.5 h-3.5 text-purple-400" />
-                <span>Download .mq4 File</span>
+                <Download className="w-3.5 h-3.5 text-cyan-300" />
+                <span>Download .{eaScriptLang === 'MQL5' ? 'mq5' : 'mq4'}</span>
               </button>
 
               <button
+                type="button"
                 onClick={() => {
                   const filename = `PivotFX_${activeEaModalCard.pair.replace('/', '')}.set`;
                   handleDownloadFile(generateSetFileContent(activeEaModalCard), filename, 'text/plain');
                 }}
-                className="py-2.5 px-3 rounded-xl btn-gold text-black text-xs font-black uppercase tracking-wider flex items-center justify-center gap-1.5 shadow-md transition active:scale-95"
+                className="py-2.5 px-3 rounded-xl btn-gold text-black text-xs font-black uppercase tracking-wider flex items-center justify-center gap-1.5 transition"
               >
                 <Download className="w-3.5 h-3.5" />
                 <span>Download .set Preset</span>
               </button>
             </div>
 
-            {/* Quick 3-Step MT4 Installation Guide */}
+            {/* Quick 3-Step MetaTrader Installation Guide */}
             <div className="p-3.5 rounded-2xl bg-slate-900/80 border border-slate-800 text-[10px] space-y-1 text-slate-400">
-              <strong className="text-white block uppercase">How to drop into MT4 / MT5:</strong>
+              <strong className="text-white block uppercase">How to drop into {eaScriptLang === 'MQL5' ? 'MetaTrader 5' : 'MetaTrader 4'}:</strong>
               <div className="flex items-center gap-1.5">
                 <span className="text-[#D4AF37] font-bold">Step 1:</span>
-                <span>Open MT4/MT5 -&gt; File -&gt; Open Data Folder -&gt; MQL4 -&gt; Scripts.</span>
+                <span>Open Terminal → File → Open Data Folder → {eaScriptLang === 'MQL5' ? 'MQL5 → Scripts' : 'MQL4 → Scripts'}.</span>
               </div>
               <div className="flex items-center gap-1.5">
                 <span className="text-[#D4AF37] font-bold">Step 2:</span>
-                <span>Drop the downloaded <strong>.mq4</strong> script into the folder.</span>
+                <span>Drop the downloaded <strong>.{eaScriptLang === 'MQL5' ? 'mq5' : 'mq4'}</strong> file into Scripts (compile with F7 in MetaEditor if needed).</span>
               </div>
               <div className="flex items-center gap-1.5">
                 <span className="text-[#D4AF37] font-bold">Step 3:</span>
-                <span>Right-click Scripts in MT4 Navigator -&gt; Refresh -&gt; Drag onto {activeEaModalCard.pair} chart!</span>
+                <span>Right-click Scripts in Navigator → Refresh → Drag onto {activeEaModalCard.pair} chart with Algo Trading enabled.</span>
               </div>
             </div>
           </div>

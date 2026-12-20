@@ -399,6 +399,108 @@ export const StrategyVaultInteractiveTools: React.FC = () => {
         lessonLearned: 'Trading with the 20/50 EMA stack aligns every order with institutional trend flow.',
       },
     },
+    {
+      id: 'crt-range-purge',
+      name: '8. CRT (Candle Range Theory) Purge & Reclaim',
+      subtitle: 'H1/H4 CRH–CRL Manipulation Sweep + FVG Equilibrium Delivery',
+      winRate: '83%',
+      rrr: '1:2.6',
+      bestSession: 'London Killzone (10:00 EAT) & NY Open (15:30 EAT)',
+      coreConcept:
+        'Every higher-timeframe H1/H4 candle creates an Accumulation Range (CRH = Range High, CRL = Range Low, 50% = Equilibrium). Institutions deliberately purge stops beyond CRH or CRL, trap retail breakout traders, and print a closed M15 candle back inside the range leaving an FVG or respecting an Order Block. PivotFX Factor 1 & Factor 7 actively monitor CRT purges and FVG/OB zones.',
+      entryRules: [
+        'Box the prior completed H1/H4 Candle Range High (CRH) and Candle Range Low (CRL).',
+        'Wait for M15 price to wick outside CRH (for Sell) or CRL (for Buy) to sweep liquidity.',
+        'Confirm an M15 candle closes firmly BACK INSIDE the CRH–CRL range (plus FVG or OB alignment).',
+        'Verify H1/H4 trend bias and PivotFX 12-Factor BUY/SELL score align before deploying.',
+      ],
+      invalidationRules: [
+        'Place Stop Loss 3–5 pips beyond the CRT purge wick tip (+ ATR/spread buffer).',
+        'If price closes a full candle body outside CRH/CRL in continuation, void the reversal.',
+      ],
+      takeProfitRules: [
+        'TP1 at 50% CRT Equilibrium (close 50% & lock Breakeven SL).',
+        'TP2 at the opposing CRT boundary (CRL for Sell / CRH for Buy).',
+      ],
+      trendType: 'reversal',
+      supportLevel: 1.1250,
+      resistanceLevel: 1.1310,
+      entryLevel: 1.1304,
+      slLevel: 1.1326,
+      tpLevel: 1.1250,
+      fvgZone: { top: 1.1309, bottom: 1.1296, label: 'Bearish CRT Reclaim FVG' },
+      candles: [
+        { id: 1, open: 1.1262, high: 1.1310, low: 1.1250, close: 1.1298, label: 'H1 CRT Range (CRH/CRL)' },
+        { id: 2, open: 1.1298, high: 1.1322, low: 1.1295, close: 1.1304, label: 'CRH Purge & Reclaim', annotation: 'CRT Purge', annotationType: 'sweep' },
+        { id: 3, open: 1.1304, high: 1.1307, low: 1.1288, close: 1.1290, label: 'FVG Displacement' },
+        { id: 4, open: 1.1290, high: 1.1305, low: 1.1286, close: 1.1301, label: 'FVG Re-Test Sell', annotation: 'CRT SELL', annotationType: 'entry' },
+        { id: 5, open: 1.1301, high: 1.1302, low: 1.1278, close: 1.1280, label: '50% Equilibrium (TP1)' },
+        { id: 6, open: 1.1280, high: 1.1283, low: 1.1248, close: 1.1250, label: 'Opposing CRL Hit (TP2)', annotation: 'TP2 Hit', annotationType: 'tp' },
+      ],
+      matchedPairs: ['EUR/USD', 'GBP/USD', 'XAU/USD'],
+      realSampleCase: {
+        asset: 'EUR/USD (FX:EURUSD · H1 CRT -> M15)',
+        date: 'CRT Purge + FVG Reclaim Model',
+        entryPrice: '1.13040',
+        slPrice: '1.13260 (22.0 pips above purge)',
+        tpPrice: '1.12500 (+54.0 pips @ CRL)',
+        pipsWon: '+54.0 Pips',
+        dollarOutcome: '1:2.45 R:R · 50% Scaled @ Equilibrium 1.12800',
+        lessonLearned:
+          'Never chase H1 high/low breakouts mid-wick. Waiting for the CRT close back inside the range captures institutional liquidity runs safely.',
+      },
+    },
+    {
+      id: 'breaker-ifvg',
+      name: '9. Breaker Block & Inversion FVG (IFVG)',
+      subtitle: 'Failed Order Block Polarity Flip + Bid/Ask Reclaim Entry',
+      winRate: '81%',
+      rrr: '1:2.9',
+      bestSession: 'London/NY Overlap (15:30 - 18:30 EAT)',
+      coreConcept:
+        'When an active Order Block or Fair Value Gap gets decisively sliced through by an opposing displacement candle, trapped breakout buyers/sellers unwind at breakeven when price returns. That failed zone flips polarity into a Breaker Block or Inversion FVG (IFVG) — one of the highest-accuracy institutional continuation triggers synced with PivotFX Factor 7.',
+      entryRules: [
+        'Locate a prior Swing High / Bullish Order Block or FVG that fails with a full candle body close through it (CHoCH shift).',
+        'Mark the failed block or FVG midpoint — this zone is now an institutional Bearish Breaker / IFVG resistance.',
+        'Stage a Sniper Limit at the Breaker/IFVG lower edge (respecting Bid/Ask spread cushion) on the first retest.',
+        'Verify H1 trend + ADX >= 18 + PivotFX READY/WAIT_PULLBACK alignment before firing MT5 execution.',
+      ],
+      invalidationRules: [
+        'Place Stop Loss 1.8x ATR + broker spread strictly above the swept Swing High (for Sell) or below Swing Low (for Buy).',
+        'Void immediately if a full M15 candle closes back beyond the Breaker origin.',
+      ],
+      takeProfitRules: [
+        'TP1 (50% partial + BE): Nearest opposing internal swing low / high or 0.90R (M15) / 1.20R (H1/H4).',
+        'TP2 (Runner): 1.80R (M15) / 3.00R (H1/H4), full external liquidity pool or Floor Pivot S2/R2.',
+      ],
+      trendType: 'reversal',
+      supportLevel: 1.3885,
+      resistanceLevel: 1.3968,
+      entryLevel: 1.3944,
+      slLevel: 1.3974,
+      tpLevel: 1.3858,
+      fvgZone: { top: 1.3952, bottom: 1.3936, label: 'Breaker / Inversion FVG Zone' },
+      candles: [
+        { id: 1, open: 1.3924, high: 1.3948, low: 1.3920, close: 1.3945, label: 'Old Bull FVG / OB' },
+        { id: 2, open: 1.3945, high: 1.3970, low: 1.3942, close: 1.3950, label: 'BSL Liquidity Sweep', annotation: 'BSL Sweep', annotationType: 'sweep' },
+        { id: 3, open: 1.3950, high: 1.3953, low: 1.3908, close: 1.3912, label: 'Slice Below OB -> Breaker' },
+        { id: 4, open: 1.3912, high: 1.3946, low: 1.3910, close: 1.3944, label: 'IFVG Mitigation Sell', annotation: 'IFVG SELL', annotationType: 'entry' },
+        { id: 5, open: 1.3944, high: 1.3945, low: 1.3884, close: 1.3890, label: 'TP1 50% + BE Lock' },
+        { id: 6, open: 1.3890, high: 1.3894, low: 1.3854, close: 1.3858, label: 'External Liquidity TP2', annotation: 'TP2 Hit', annotationType: 'tp' },
+      ],
+      matchedPairs: ['USD/CAD', 'GBP/USD', 'XAU/USD'],
+      realSampleCase: {
+        asset: 'USD/CAD (FX:USDCAD · M15)',
+        date: 'Failed OB -> Bearish Breaker + IFVG Playbook',
+        entryPrice: '1.39440',
+        slPrice: '1.39740 (30.0 pips above sweep + Ask cushion)',
+        tpPrice: '1.38580 (+86.0 pips)',
+        pipsWon: '+86.0 Pips',
+        dollarOutcome: '1:2.87 R:R · Zero-Slippage Limit Fill Inside IFVG',
+        lessonLearned:
+          'When an FVG or Order Block fails decisively, stop defending the old direction—flip polarity and trade the IFVG / Breaker retest.',
+      },
+    },
   ];
 
   const currentSetup = setups.find((s) => s.id === selectedSetupId) || setups[0];
@@ -526,10 +628,10 @@ export const StrategyVaultInteractiveTools: React.FC = () => {
             <span>Real-Time Forex &amp; Multi-Asset Strategy Vault</span>
           </div>
           <h2 className="text-xl sm:text-2xl font-black text-white mt-1">
-            6 Institutional Setups Engineered For Live Market Precision
+            9 Institutional Setups Engineered For SMC, FVG, Breaker, CRT &amp; Liquidity Precision
           </h2>
           <p className="text-xs sm:text-sm text-slate-400 mt-1">
-            Step through candlestick mechanics candle-by-candle, verify BOS/CHoCH transitions, and deploy directly on synced live quotes.
+            Step through candlestick mechanics candle-by-candle, verify BOS/CHoCH, FVG, Breaker/IFVG Blocks &amp; CRT range sweeps, and deploy directly on synced live quotes.
           </p>
         </div>
 
@@ -547,7 +649,7 @@ export const StrategyVaultInteractiveTools: React.FC = () => {
       <ExpectancyProfitSimulatorCard />
 
       {/* Setup Tabs */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
         {setups.map((s) => (
           <button
             key={s.id}

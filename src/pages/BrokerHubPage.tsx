@@ -73,12 +73,14 @@ export const BrokerHubPage: React.FC<BrokerHubPageProps> = ({ onNavigate, onAwar
     leverage: '',
   });
   const [quizRecommendation, setQuizRecommendation] = useState<string | null>(null);
+  const [quizError, setQuizError] = useState<string | null>(null);
 
   const handleRunQuiz = () => {
     if (!quizAnswers.experience || !quizAnswers.payment) {
-      alert('Please answer the questions.');
+      setQuizError('Please select both your trading experience and deposit method.');
       return;
     }
+    setQuizError(null);
     if (quizAnswers.payment === 'mpesa' || quizAnswers.experience === 'beginner') {
       setQuizRecommendation('FXPesa');
     } else if (quizAnswers.leverage === 'high') {
@@ -426,6 +428,12 @@ export const BrokerHubPage: React.FC<BrokerHubPageProps> = ({ onNavigate, onAwar
                   <option value="high">High 1:1000+ (Aggressive Scalping)</option>
                 </select>
               </div>
+
+              {quizError && (
+                <div className="p-2.5 rounded-xl bg-red-950/50 border border-red-500/45 text-red-300 text-xs font-mono font-bold">
+                  {quizError}
+                </div>
+              )}
 
               {quizRecommendation ? (
                 <div className="p-4 rounded-xl bg-[#00C261]/15 border border-[#00C261]/40 text-center space-y-2 animate-in zoom-in-95">

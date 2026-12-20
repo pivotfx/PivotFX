@@ -1234,22 +1234,23 @@ With Magnet Mode Enabled (Ctrl/Cmd Key):
     route: '/strategy-vault',
     number: '03',
     title: 'Strategy Vault Masterclass',
-    subtitle: '19 Core Institutional Setups, Bar Charts, Investing.com & ICT Playbooks',
-    oneLineHook: 'Master high-win-rate setups including Western OHLC Bar Charts, Barchart & Investing.com consensus, ICT Order Blocks, FVGs, and Killzones.',
+    subtitle: '21 Core Institutional Setups: SMC, FVG, CRT, Breaker Blocks & Bar Consensus',
+    oneLineHook: 'Master high-win-rate setups including SMC Order Blocks, Fair Value Gaps (FVG), Candle Range Theory (CRT), Liquidity Sweeps, and Bar Charts.',
     badge: 'Edge Playbook',
     category: 'Strategy',
-    overview: 'The institutional strategy vault contains 15 flagship quantitative, ICT (Inner Circle Trader), and price-action setups tested over thousands of trading hours. Master Order Blocks, Fair Value Gaps, Liquidity Pools (BSL/SSL), Market Structure Shifts, and OTE Fibonacci Killzone execution.',
+    overview: 'The institutional strategy vault contains 20 flagship quantitative, SMC/ICT (Inner Circle Trader), Candle Range Theory (CRT), and price-action setups tested over thousands of trading hours. Master Order Blocks, Fair Value Gaps, CRT CRH/CRL Purges, Liquidity Pools (BSL/SSL), Market Structure Shifts, and OTE Fibonacci Killzone execution.',
     learningOutcomes: [
       'Master Flagship 1: Tower Top / Tower Bottom Liquidity Sweep Reversal',
       'Master Flagship 2: 20/50 EMA Confluence Bounce & Trend Continuation',
       'Master Flagship 3: RSI 70/30 Momentum Divergence & Volume Exhaustion',
       'Master Flagship 4: London Open Breakout (11:00 AM EAT Volatility Drive)',
       'Master Flagship 5: Asian Range Liquidity Sweep & New York Reversal',
-      'Master ICT Concept 1: Order Blocks & 50% Mean Threshold Mitigation',
-      'Master ICT Concept 2: Fair Value Gaps (FVG) & Consequent Encroachment',
-      'Master ICT Concept 3: Buy-Side (BSL) & Sell-Side Liquidity (SSL) Pools',
-      'Master ICT Concept 4: Market Structure Shift (MSS) with Displacement vs CHoCH',
-      'Master ICT Concept 5: Optimal Trade Entry (OTE 62%-79%) & London/NY Killzones',
+      'Master ICT/SMC 1: Order Blocks & 50% Mean Threshold Mitigation',
+      'Master ICT/SMC 2: Fair Value Gaps (FVG) & Consequent Encroachment',
+      'Master ICT/SMC 3: Buy-Side (BSL) & Sell-Side Liquidity (SSL) Pools',
+      'Master ICT/SMC 4: Market Structure Shift (MSS) with Displacement vs CHoCH',
+      'Master ICT/SMC 5: Optimal Trade Entry (OTE 62%-79%) & London/NY Killzones',
+      'Master CRT: Candle Range Theory (CRH/CRL Purge, 50% Equilibrium & Reclaim)',
       'Execute multi-target partial scale-outs with guaranteed risk-free breakeven rules'
     ],
     lessons: [
@@ -2124,6 +2125,102 @@ Step 4 (16:00 - 16:30 EAT): Algorithmic Delivery & Take Profit
           'Check Factor 11 ("11. Bar Charts & Barchart/Investing") inside Pillar 04 Market Radar before pressing Buy or Sell.',
           'Always verify Investing.com Economic Calendar for 3-Bull red events and map Classic Pivot S1/R1 levels for realistic TP1/TP2 targets.'
         ]
+      },
+      {
+        id: 'sv-20',
+        number: '20',
+        title: 'CRT Masterclass: Candle Range Theory (CRH / CRL Purge, Equilibrium & Turtle Soup)',
+        levelTag: 'Advanced',
+        duration: '24 mins',
+        summary: 'Decode any H1, H4, or Daily candle as an autonomous Accumulation–Manipulation–Distribution range: purge the Candle Range High/Low and ride back to 50% Equilibrium & opposite boundary.',
+        concept: 'Candle Range Theory (CRT) simplifies institutional smart-money liquidity into a clean visual law: EVERY higher-timeframe candle (H1, H4, or Daily) is its own Liquidity Range defined by Candle Range High (CRH) and Candle Range Low (CRL), with 50% Equilibrium directly in the middle. When lower-timeframe price sweeps above CRH (Buy-Side Liquidity purge) and then CLOSES a candle body back INSIDE the range below CRH, smart money has trapped breakout buyers and triggered a Bearish CRT reversal targeting 50% Equilibrium (TP1) and CRL (TP2). Conversely, sweeping below CRL (Sell-Side Liquidity purge) followed by a firm candle close back ABOVE CRL inside the range initiates a Bullish CRT expansion targeting 50% Equilibrium and CRH. PivotFX Factor 1 & Factor 7 cross-check CRT range purges alongside Fair Value Gaps and Order Blocks so BUY and SELL projections never chase unconfirmed breakouts.',
+        bulletPoints: [
+          'CRT Anatomy (1 Candle = 1 Range): Mark Candle Range High (CRH), Candle Range Low (CRL), and the exact 50% Midpoint Equilibrium on H1/H4.',
+          'The CRT Purge (Manipulation): Wait for price on M15 to wick outside CRH (for Sell) or CRL (for Buy) to harvest retail breakout stops.',
+          'The CRT Reclaim Trigger: NEVER enter on the breakout wick. Enter only when an M15 candle closes firmly back INSIDE CRH–CRL with displacement.',
+          'FVG & Order Block Confluence: Peak win-rate occurs when the CRT reclaim candle leaves an M15 Fair Value Gap or taps an H1/H4 Order Block.',
+          'CRT Precision Targets: TP1 at 50% Range Equilibrium (move Stop Loss to Breakeven); TP2 at the opposite range boundary (CRL for Sell / CRH for Buy).'
+        ],
+        illustration: {
+          type: 'diagram',
+          title: 'CRT (Candle Range Theory) H1/H4 Purge & Reclaim Blueprint',
+          caption: 'Turning Any Higher-Timeframe Candle High/Low Into a Precision Liquidity Play',
+          content: `   1. MARK THE HIGHER-TIMEFRAME CRT RANGE CANDLE (H1 / H4):
+      ┌─────────────────────────────────────────────────────────────────────────┐
+      │ CRH (Candle Range High) ──► 1.1310 (Buy-Side Liquidity Pool)           │
+      │                                  ▲   [ CRT MANIPULATION PURGE! ]        │
+      │                                 ┌┴┐  M15 wicks to 1.1322 (Traps Longs!) │
+      │                                 │█│  Closes BACK BELOW 1.1310!          │
+      │                                 └┬┘  ◄── SELL CONFIRMATION + FVG!       │
+      │ 50% Equilibrium ──────────► 1.1280 ◄── TP1 (Scale 50% + Move SL to BE)  │
+      │                                  │                                      │
+      │                                  ▼                                      │
+      │ CRL (Candle Range Low)  ──► 1.1250 ◄── TP2 (Opposing Range Liquidity)   │
+      └─────────────────────────────────────────────────────────────────────────┘
+
+   2. CRT RULE OF THUMB FOR BUY vs SELL CONSISTENCY:
+      • Bullish CRT: Sweep BELOW CRL -> Closed Candle Reclaim ABOVE CRL -> BUY to 50% Eq & CRH
+      • Bearish CRT: Sweep ABOVE CRH -> Closed Candle Reclaim BELOW CRH -> SELL to 50% Eq & CRL
+      • Never trade against H1/H4 trend bias unless H1 CHOCH + FVG confirm full displacement!`
+        },
+        realWorldExample: {
+          pair: 'EUR/USD H1 Range -> M15 Entry',
+          context: 'The 14:00 EAT H1 candle established CRH at 1.13100, CRL at 1.12500, and 50% Equilibrium at 1.12800 while H4 structure was bearish.',
+          setup: 'At 15:15 EAT, M15 spiked above 1.13100 to 1.13220 (CRT Purge) and immediately closed back inside at 1.13040, leaving a bearish M15 FVG.',
+          outcome: 'Entered Short @ 1.13040 with SL above purge wick at 1.13260 (22 pips). Hit 50% Equilibrium TP1 at 1.12800 (+24 pips, locked BE) and swept CRL TP2 at 1.12500 (+54 pips).',
+          keyTakeaway: 'CRT forces patience: you let impatient traders lose on fake range breakouts first, then take the clean reclaim toward 50% Equilibrium.'
+        },
+        actionableChecklist: [
+          'Always box the prior completed H1 or H4 candle High (CRH) and Low (CRL) plus the 50% midpoint before NY Open.',
+          'Wait for price to sweep past CRH/CRL and CLOSE back inside the range — never jump in mid-wick.',
+          'Cross-check PivotFX Factor 1 (CRT/Liquidity Sweep), Factor 7 (FVG/OB Mitigation), and Factor 9 (BOS/CHoCH) so BUY/SELL factors agree.'
+        ]
+      },
+      {
+        id: 'sv-21',
+        number: '21',
+        title: 'SMC Masterclass: Breaker Blocks, Mitigation Blocks & Inversion FVGs (IFVG)',
+        levelTag: 'Advanced',
+        duration: '22 mins',
+        summary: 'Never force a BUY into a failed Order Block. Learn how broken OBs and disrespected FVGs invert polarity into high-probability Breaker & IFVG continuation entries.',
+        concept: 'Most retail SMC traders suffer repeated losses because they keep placing limit orders on old Order Blocks (OB) and Fair Value Gaps (FVG) even after a strong opposite candle closes cleanly through them. In institutional order flow, a failed Order Block that swept a liquidity high/low before being violently displaced through becomes a BREAKER BLOCK — banks used that candle to absorb retail stops and are now underwater on the other side, defending the flipped zone to break even and accelerate trend reversal. Similarly, an Inversion Fair Value Gap (IFVG) forms when a bullish FVG is violated by a full bearish displacement close (or vice versa): the gap’s Consequent Encroachment (50% level) switches polarity from support to resistance (or resistance to support), creating crisp Market Structure Shift continuation entries with tight Stop Losses.',
+        bulletPoints: [
+          'Bearish Breaker Block: Price makes a Higher High sweeping Buy-Side Liquidity (BSL) off a bullish up-close OB, then crashes through that OB low with displacement — retest of the failed OB triggers SELL.',
+          'Bullish Breaker Block: Price makes a Lower Low sweeping Sell-Side Liquidity (SSL) off a bearish down-close OB, then rallies cleanly above that OB high — pullback to the flipped OB triggers BUY.',
+          'Mitigation Block vs Breaker Block: A Breaker sweeps a prior extreme high/low first; a Mitigation Block fails to make a new extreme before breaking structure (lower urgency, wait for M15/M5 FVG confirmation).',
+          'Inversion FVG (IFVG): When an opposing FVG is closed completely past by a displacement candle, treat the violated FVG midpoint as a flip zone supporting the new direction.',
+          'Execution Filter: Confirm H1 structure + BOS/CHoCH agreement before fading any zone; place Stop Loss behind the Breaker extreme wick + 1.0x ATR + Broker Spread.'
+        ],
+        illustration: {
+          type: 'diagram',
+          title: 'Bearish Breaker Block & Inversion FVG Polarity Flip',
+          caption: 'How Failed Demand Becomes Institutional Supply After a BOS/CHoCH Displacement',
+          content: `   BEARISH BREAKER BLOCK + IFVG RETEST SEQUENCE:
+      1. BSL Sweep ──────► Higher High sweeps retail buy stops
+      2. Old Bull OB ────► [Last Up-Close Candle before sweep] ──┐
+         (Violated!)                                             │ FLIPS TO
+      3. Displacement ───► Impulsive red close BELOW swing low   │ BEARISH BREAKER
+         (Creates Bearish MSS + Inversion FVG)                   │
+      4. Pullback Retest ► Price taps flipped Breaker + IFVG ◄───┘  SELL ENTRY!
+                           SL just above Breaker High + Spread + ATR buffer
+                           TP1 @ 50% Range (Bank 50% + BE) · TP2 @ Opposite SSL
+
+   INVERSION FVG RULE:
+      • Bullish FVG broken & closed BELOW ─► Flips into Bearish Resistance (SELL Retest)
+      • Bearish FVG broken & closed ABOVE ─► Flips into Bullish Support (BUY Retest)`
+        },
+        realWorldExample: {
+          pair: 'GBP/USD NY Open M15',
+          context: 'GBP/USD swept Asian High (BSL) at 1.2740, briefly bounced off an M15 bullish Order Block at 1.2725, then slammed closed below 1.2715 with heavy displacement.',
+          setup: 'Instead of buying the broken 1.2725 OB, the trader flipped it into a Bearish Breaker Block + IFVG zone.',
+          outcome: 'SELL LIMIT filled on pullback to 1.2724 with SL above 1.2744 (20p). Dropped cleanly to 1.2670 (+54 pips, +2.7R).',
+          keyTakeaway: 'When a zone fails by displacement close, never argue with price — flip your bias with the Breaker & IFVG.'
+        },
+        actionableChecklist: [
+          'Verify whether price closed completely through the prior OB or FVG — wicks are sweeps, closes flip polarity.',
+          'Confirm the new direction agrees with Factor 9 (BOS/CHoCH) and H1 directional trend before staging a Limit.',
+          'Copy Stop Loss directly from PivotFX Ticket so ATR & spread buffers protect the Breaker swing high/low.'
+        ]
       }
     ]
   },
@@ -2556,6 +2653,51 @@ Step 5: Review playbook every Sunday evening before Monday market open`
           'Create a folder on your computer named "PivotFx Setup Archive".',
           'Save your first 5 scanned setups using the screenshot button.',
           'Review your setup archive before taking any funded challenge examination.'
+        ]
+      },
+      {
+        id: 'ai-11',
+        number: '11',
+        title: 'MT5 Bid/Ask Execution Notes: Spread Cushion, Slippage & Pending Limit Staging',
+        levelTag: 'Intermediate',
+        duration: '18 mins',
+        summary: 'Sharpen your MetaTrader execution to institutional precision: master Bid vs Ask stop-loss triggers, spread % of SL thresholds, and when to click Market vs Sniper Limit.',
+        concept: 'Accurate technical analysis still bleeds money if MT4/MT5 order mechanics are misunderstood. Every MetaTrader candlestick chart renders BID prices by default, yet BUY market orders open at ASK (Bid + Spread) and close SL/TP on BID, while SELL market orders open at BID and trigger SL/TP on ASK. That single detail causes countless traders to blame "broker stop hunts" when their SELL Stop Loss was placed right at a chart swing high without adding the broker spread cushion. Equally important is knowing when to execute immediately vs staging a Sniper Limit: PivotFX READY_ENTER locks market timing on confirmed sweeps and value pullbacks, whereas WAIT_PULLBACK shields your Stop Loss by staging a Limit at the 20 EMA / OTE / FVG zone.',
+        bulletPoints: [
+          'BUY Execution Law: Enters at ASK (Bid + Spread) -> Stop Loss & Take Profit trigger on BID. Verify Ask vs Bid gap before clicking Buy.',
+          'SELL Execution Law: Enters at BID -> Stop Loss & Take Profit trigger on ASK (Bid + Spread). Always pad SELL SL above swing high by Spread + ATR buffer.',
+          'Spread % of SL Gate: Never execute a trade if Spread exceeds 20–22% of your Stop Loss distance (e.g., 2.2p Gold spread requires at least 12–15p SL).',
+          'Market vs Limit Rule: Click Market only on READY_ENTER (closed candle confirmation + intact R:R); use Arm LIMIT on WAIT_PULLBACK to trim drawdown.',
+          'TP1 50% + Breakeven Discipline: Close 50% volume at TP1 (~0.75R–0.9R) and immediately shift SL past entry + spread cost so remaining volume is a zero-risk runner.'
+        ],
+        illustration: {
+          type: 'table',
+          title: 'MT4 / MT5 Bid vs Ask Execution Reference Card',
+          caption: 'Eliminate Premature Spread Stop-Outs & Unnecessary Entry Drawdown',
+          content: `   ORDER SIDE  |  FILLS AT        |  SL & TP TRIGGER ON   |  CRITICAL MT5 RULE
+   ────────────┼──────────────────┼──────────────────────┼──────────────────────────────────────────
+   BUY Order   |  ASK (Bid+Sprd)  |  BID (Chart Line)    |  Enable "Show Ask Line" (F8) on MT5 chart
+   SELL Order  |  BID (Chart)     |  ASK (Bid+Spread)    |  Pad SELL SL by Broker Spread + Wick ATR
+   BUY LIMIT   |  ASK <= Limit    |  BID (Chart Line)    |  Chart wick must dip below EP by Spread
+   SELL LIMIT  |  BID >= Limit    |  ASK (Bid+Spread)    |  Avoid staging within 15m of NFP/CPI news
+
+   30-SECOND PRE-EXECUTION CHECKLIST:
+   [1] Session Open & Spread % SL < 22% (Not Rollover 23:45–00:15 EAT)
+   [2] M15/H1 Candle Closed Confirming Direction + No Opposing BOS/CHoCH
+   [3] Lot Size Capped at <= $2.00 (0.01 Micro) or Account Risk Budget
+   [4] TP1 Set for 50% Partial Bank + Breakeven SL Shift`
+        },
+        realWorldExample: {
+          pair: 'XAU/USD & GBP/USD MT5 Execution',
+          context: 'A trader shorted XAU/USD on FXPesa with a 2.2 pip spread during London expansion and placed SL exactly at the M15 wick high (2652.00).',
+          setup: 'Price rallied to Bid 2651.82 (18 points below the chart high), yet the MT5 SELL position stopped out because Ask hit 2652.04.',
+          outcome: 'Using PivotFX Spread-Cushioned SL (swing + spread + ATR) plus Ask-line awareness kept the next Gold short alive through a 2652.10 retest for +58 pips (+2.4R).',
+          keyTakeaway: 'Charts show Bid; SELL stops die on Ask. Account for spread before pressing Sell.'
+        },
+        actionableChecklist: [
+          'Press F8 -> Show -> "Show Ask line" inside your MT4/MT5 mobile and desktop charts.',
+          'Check PivotFX Bid / Ask Quote and Spread % SL badge on the Order Ticket before executing.',
+          'Enable Auto-Trail / 50% @ TP1 + BE scaling so winning trades lock risk-free profit automatically.'
         ]
       }
     ]

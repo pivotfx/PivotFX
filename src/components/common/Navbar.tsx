@@ -7,6 +7,7 @@ import {
   globalLiveStream,
   computeLiveOrderMetrics
 } from '../../utils/liveMarketEngine';
+import { audioAlertEngine } from '../../utils/audioAlerts';
 import {
   GraduationCap,
   CandlestickChart,
@@ -46,8 +47,10 @@ export const Navbar: React.FC<NavbarProps> = ({
 }) => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
-  const [soundEnabled, setSoundEnabled] = useState(true);
-  const soundEnabledRef = useRef(true);
+  const [soundEnabled, setSoundEnabled] = useState<boolean>(
+    () => globalLiveStream.getState().soundAlertsEnabled
+  );
+  const soundEnabledRef = useRef(soundEnabled);
   useEffect(() => {
     soundEnabledRef.current = soundEnabled;
   }, [soundEnabled]);
@@ -71,6 +74,7 @@ export const Navbar: React.FC<NavbarProps> = ({
       setActiveOrders(streamState.activeOrders);
       setNotifications(streamState.notifications);
       setMarkets(streamState.markets);
+      setSoundEnabled(streamState.soundAlertsEnabled);
     });
 
     const handleNewNotif = (e: any) => {
@@ -345,7 +349,13 @@ export const Navbar: React.FC<NavbarProps> = ({
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
-                      onClick={() => setSoundEnabled((prev) => !prev)}
+                      onClick={() => {
+                        const next = globalLiveStream.toggleSoundAlerts();
+                        if (audioAlertEngine.isEnabled() !== next) {
+                          audioAlertEngine.toggle();
+                        }
+                        setSoundEnabled(next);
+                      }}
                       className="p-1 rounded bg-slate-900 text-slate-300 hover:text-white border border-slate-800"
                       title={soundEnabled ? 'Mute Alert Sound' : 'Enable Alert Sound'}
                     >
@@ -493,7 +503,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             })}
           </div>
 
-          <div className="grid grid-cols-3 gap-2 pt-2 border-t border-slate-800/80">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 border-t border-slate-800/80">
             <button
               type="button"
               onClick={() => {
@@ -502,8 +512,26 @@ export const Navbar: React.FC<NavbarProps> = ({
               }}
               className="flex items-center justify-center gap-1.5 px-2.5 py-2.5 rounded-xl bg-slate-900 border border-[#00C261]/40 text-[#00C261] text-xs font-bold whitespace-nowrap"
             >
-              <Activity className="w-3.5 h-3.5 shrink-0" />
-              <span>Trade Log</span>
+              <Bell className="w-3.5 h-3.5 shrink-0" />
+              <span>Alerts{unreadCount > 0 ? ` (${unreadCount})` : ''}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const next = globalLiveStream.toggleSoundAlerts();
+                if (audioAlertEngine.isEnabled() !== next) {
+                  audioAlertEngine.toggle();
+                }
+                setSoundEnabled(next);
+              }}
+              className="flex items-center justify-center gap-1.5 px-2.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-slate-200 text-xs font-bold whitespace-nowrap"
+            >
+              {soundEnabled ? (
+                <Volume2 className="w-3.5 h-3.5 text-[#00C261] shrink-0" />
+              ) : (
+                <VolumeX className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+              )}
+              <span>{soundEnabled ? 'Sound On' : 'Muted'}</span>
             </button>
             {onOpenQuickJump && (
               <button

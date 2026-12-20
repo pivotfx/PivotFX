@@ -85,7 +85,9 @@ import {
   Search,
   LayoutGrid,
   Table2,
-  Bell
+  Bell,
+  Maximize2,
+  Minimize2
 } from 'lucide-react';
 
 export type { MarketScanData };
@@ -178,6 +180,22 @@ export const MultiMarketRadarEngine: React.FC<MultiMarketRadarEngineProps> = ({
   );
   const [showLedgerDrawer, setShowLedgerDrawer] = useState<boolean>(false);
   const [showChopTier, setShowChopTier] = useState<boolean>(false);
+  const [focusMode, setFocusMode] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem('pivotfx_focus_mode') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const handleToggleFocusMode = () => {
+    setFocusMode((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem('pivotfx_focus_mode', next ? '1' : '0');
+      } catch {}
+      return next;
+    });
+  };
   const [, setEatClockTick] = useState<number>(0);
 
   useEffect(() => {
@@ -990,10 +1008,16 @@ export const MultiMarketRadarEngine: React.FC<MultiMarketRadarEngineProps> = ({
           ========================================================================= */}
       {focusedMarket ? (
         (() => {
-          const activeTf = customTfs[focusedMarket.pair] || focusedMarket.recommendedTf;
+          const activeTf = customTfs[focusedMarket.pair] || 'H1';
           const aiRecommendedSide: 'BUY' | 'SELL' = resolveMarketDirection(focusedMarket);
           const selectedSideMode = inspectedSideByPair[focusedMarket.pair] || 'AUTO';
-          const focusedSwings = computeCandleSwingLevels(focusedMarket.candles);
+          const focusedBars =
+            (activeTf === 'H1' || activeTf === 'H4' || activeTf === 'D1') &&
+            focusedMarket.h1Candles &&
+            focusedMarket.h1Candles.length >= 45
+              ? focusedMarket.h1Candles
+              : focusedMarket.candles;
+          const focusedSwings = computeCandleSwingLevels(focusedBars);
 
           const computed = computeRealChartTradeParams({
             targetPair: focusedMarket.pair,
@@ -1005,7 +1029,8 @@ export const MultiMarketRadarEngine: React.FC<MultiMarketRadarEngineProps> = ({
             ema50: focusedMarket.ema50,
             rsi: focusedMarket.rsi,
             atrPips: focusedMarket.atrPips,
-            candles: focusedMarket.candles,
+            candles: focusedBars,
+            h1Candles: focusedMarket.h1Candles,
             swingLow: focusedSwings.swingLow,
             swingHigh: focusedSwings.swingHigh,
             change24hPct: focusedMarket.change24hPct,
@@ -1026,7 +1051,8 @@ export const MultiMarketRadarEngine: React.FC<MultiMarketRadarEngineProps> = ({
             ema50: focusedMarket.ema50,
             rsi: focusedMarket.rsi,
             atrPips: focusedMarket.atrPips,
-            candles: focusedMarket.candles,
+            candles: focusedBars,
+            h1Candles: focusedMarket.h1Candles,
             swingLow: focusedSwings.swingLow,
             swingHigh: focusedSwings.swingHigh,
             change24hPct: focusedMarket.change24hPct,
@@ -1071,20 +1097,37 @@ export const MultiMarketRadarEngine: React.FC<MultiMarketRadarEngineProps> = ({
             (computed.executionReadiness === 'NO_TRADE_CHOP' ||
               computed.executionReadiness === 'NO_TRADE_CLOSED');
           const isHighWinRateSetup = computed.alignedFactorsCount >= 7 && !computed.isExtendedZone && !isFocusedNoTrade;
+          const liveBt = computed.liveBacktest;
+          const isLiveCaution = Boolean(liveBt && liveBt.sampleTrades >= 3 && liveBt.netExpectancyR < 0);
+          const expectedTrend = isBuy ? 'UPTREND' : 'DOWNTREND';
+          const gateTrendOk = computed.h1TrendDirection === expectedTrend;
+          const spreadRatio = computed.slPips > 0 ? computed.brokerSpread / computed.slPips : 1;
+          const gateSpreadOk = spreadRatio <= 0.22;
+          const gateEdgeOk = !isLiveCaution;
+          const maxAllowedRiskUsd = Math.max(
+            riskConfig.accountBalanceUsd * (riskConfig.riskPct / 100) * 1.15,
+            riskConfig.accountBalanceUsd * 0.04
+          );
+          const gateRiskOk =
+            computed.lotSize >= 0.01 &&
+            computed.actualRiskUsd > 0 &&
+            computed.actualRiskUsd <= maxAllowedRiskUsd;
+          const gatesPassed = [gateTrendOk, gateSpreadOk, gateEdgeOk, gateRiskOk].filter(Boolean).length;
 
-          const eaMqlCode = `// --- PIVOTFX LIVE AUTO-SYNC EA CONFIG ---
+          const eaMqlCode = `// --- PIVOTFX LIVE AUTO-SYNC EA CONFIG (SPREAD GUARDED) ---
 // Broker: ${selectedBroker.toUpperCase()} | Synced: ${lastScannedTime} | Rank #${rankNum}
-// Symbol: ${computed.brokerSymbol} (${focusedMarket.pair} · ${activeTf})
-// Direction: ${computed.orderType} | Trend: ${computed.trendProjectionText} | 24h Move: ${pctPositive ? '+' : ''}${focusedMarket.change24hPct}%
+// Symbol: ${computed.brokerSymbol} (${focusedMarket.pair} · ${activeTf}) | Playbook: ${computed.recommendedStrategy}
+// Direction: ${computed.orderType} | BID: ${computed.bidPrice} | ASK: ${computed.askPrice} (Fill @ ${computed.executionFillPrice})
 // Live Indicators: 20 EMA = ${focusedMarket.ema20} | 50 EMA = ${focusedMarket.ema50} | RSI = ${focusedMarket.rsi} | ADX = ${computed.adxStrength ?? 21} | MACD = ${computed.macdBias ?? 'FLAT'}
 // Risk Management: ${computed.lotSize.toFixed(2)} Lots ($${computed.actualRiskUsd.toFixed(2)} / ${Math.round(computed.actualRiskUsd * 130)} KES Max Risk · ${riskConfig.riskPct}% of $${riskConfig.accountBalanceUsd})
 
 input double   LotSize             = ${computed.lotSize.toFixed(2)};
-input double   EntryPrice          = ${computed.entryPrice};
-input double   StopLoss            = ${computed.stopLoss}; // -${computed.slPips} pips ($${computed.actualRiskUsd.toFixed(2)} max risk)
+input double   EntryPrice          = ${computed.executionFillPrice}; // ${computed.direction === 'BUY' ? 'ASK Fill' : 'BID Fill'} (Limit @ ${computed.advisoryEntryPrice})
+input double   StopLoss            = ${computed.stopLoss}; // -${computed.slPips}p · Hard Close Invalidation: ${computed.invalidationLevel}
 input double   TakeProfit_1        = ${computed.tp1}; // 1H-4H: Close 50% & Move SL to BE
 input double   TakeProfit_2        = ${computed.tp2}; // 4H-12H Session Target (+${computed.tpPips} pips)
 input double   TakeProfit_3_48H    = ${computed.tp3}; // 12H-48H Extended Swing (+${computed.tp3Pips} pips / +$${computed.netProfit48hUsd.toFixed(2)})
+input double   MaxSpreadPips       = ${Number(Math.max(computed.brokerSpread * 1.65, 2.5).toFixed(1))}; // Spread Guard
 input double   MaxRiskUsdPerTrade  = ${computed.actualRiskUsd.toFixed(2)};`;
 
           const subTabItems: Array<{
@@ -1173,10 +1216,10 @@ input double   MaxRiskUsdPerTrade  = ${computed.actualRiskUsd.toFixed(2)};`;
                       onOpenTradingViewForPair(focusedMarket.pair, activeTf, focusedMarket.price)
                     }
                     className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-sky-950/70 hover:bg-sky-500 text-sky-300 hover:text-black border border-sky-400/50 text-xs font-black transition whitespace-nowrap shrink-0"
-                    title={`Open live TradingView & synchronized Order Ticket (${computed.tvSymbol})`}
+                    title={`Open synchronized Chart Station & TradingView (${computed.tvSymbol})`}
                   >
                     <BarChart3 className="w-3.5 h-3.5" />
-                    <span>TradingView ({computed.tvSymbol})</span>
+                    <span>Chart Station</span>
                   </button>
 
                   <a
@@ -1192,13 +1235,16 @@ input double   MaxRiskUsdPerTrade  = ${computed.actualRiskUsd.toFixed(2)};`;
 
                   <button
                     type="button"
-                    onClick={() =>
-                      onSelectMarketForAnalysis({ ...focusedMarket, recommendedTf: activeTf }, 'deep_ai')
-                    }
-                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-950 hover:bg-slate-800 text-white border border-slate-700 text-xs font-bold transition whitespace-nowrap shrink-0"
+                    onClick={handleToggleFocusMode}
+                    className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-black transition whitespace-nowrap shrink-0 border ${
+                      focusMode
+                        ? 'bg-[#D4AF37] text-black border-[#D4AF37]'
+                        : 'bg-slate-950 hover:bg-slate-800 text-slate-200 border-slate-700'
+                    }`}
+                    title={focusMode ? 'Show full workspace panels and alerts' : 'Hide secondary panels for distraction-free execution'}
                   >
-                    <Zap className="w-3.5 h-3.5 text-[#D4AF37]" />
-                    <span>Order Ticket</span>
+                    {focusMode ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
+                    <span>{focusMode ? 'Full Desk' : 'Focus Mode'}</span>
                   </button>
                 </div>
 
@@ -1256,6 +1302,15 @@ input double   MaxRiskUsdPerTrade  = ${computed.actualRiskUsd.toFixed(2)};`;
                           }`}
                         >
                           {computed.institutionalTelemetry.roboticVerdict.replace(/_/g, ' ')} · {computed.institutionalTelemetry.estimatedWinProbPct}% Prob (+{computed.institutionalTelemetry.expectedRMultiple}R)
+                        </span>
+                      )}
+                      {isLiveCaution && liveBt && (
+                        <span
+                          className="px-2.5 py-0.5 rounded-lg font-black text-[11px] bg-amber-500/15 text-amber-300 border border-amber-500/50 inline-flex items-center gap-1"
+                          title={`Recent live ${activeTf} walk-forward window (${liveBt.sampleTrades} closed trades) averaged ${liveBt.netExpectancyR.toFixed(2)}R`}
+                        >
+                          <AlertTriangle className="w-3 h-3" />
+                          <span>CAUTION · {liveBt.netExpectancyR.toFixed(2)}R ({liveBt.sampleTrades}c)</span>
                         </span>
                       )}
                       <span className="text-[#00C261] font-black">{computed.confidence}% AI Confidence</span>
@@ -1410,30 +1465,35 @@ input double   MaxRiskUsdPerTrade  = ${computed.actualRiskUsd.toFixed(2)};`;
                     })()}
 
                     {/* CLEAN 1-ROW KEY EXECUTION LEVELS STRIP */}
-                    <div className="space-y-2.5">
-                      <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-xs">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span
-                            className={`px-2.5 py-1 rounded-lg font-black text-[11px] flex items-center gap-1.5 ${
-                              isHighWinRateSetup ? 'bg-[#00C261] text-black' : 'bg-[#D4AF37] text-black'
-                            }`}
-                          >
-                            <Shield className="w-3.5 h-3.5" />
-                            <span>
-                              {computed.alignedFactorsCount}/{computed.totalFactorsCount} Factors · R:R {computed.riskReward}
-                            </span>
+                    <div className="p-3 rounded-2xl bg-slate-900/90 border border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <div className="flex items-center gap-2.5 flex-wrap">
+                        <span
+                          className={`px-2.5 py-1 rounded-lg font-black text-[11px] flex items-center gap-1.5 ${
+                            isHighWinRateSetup ? 'bg-[#00C261] text-black' : 'bg-[#D4AF37] text-black'
+                          }`}
+                        >
+                          <Shield className="w-3.5 h-3.5" />
+                          <span>
+                            {computed.alignedFactorsCount}/{computed.totalFactorsCount} Factors · R:R {computed.riskReward}
                           </span>
-                          <span className="text-slate-300 font-sans text-xs">
-                            12H Est:{' '}
-                            <strong className={isFocusedNoTrade && selectedSideMode === 'AUTO' ? 'text-slate-400' : 'text-[#00C261]'}>
-                              {isFocusedNoTrade && selectedSideMode === 'AUTO'
-                                ? 'Stand Aside'
-                                : `+$${computed.netProfitUsd.toFixed(2)}`}
-                            </strong>{' '}
-                            ({computed.lotSize.toFixed(2)} Lots · ${computed.actualRiskUsd.toFixed(2)} risk)
-                          </span>
-                        </div>
+                        </span>
+                        <span className="text-slate-300 font-mono text-xs tabular-nums">
+                          EP <strong className="text-white">{shownEntry}</strong> · SL{' '}
+                          <strong className="text-red-400">{shownSl}</strong> (-{computed.slPips}p) · TP1{' '}
+                          <strong className="text-cyan-300">{shownTp1}</strong> · TP2{' '}
+                          <strong className="text-[#00C261]">{shownTp2}</strong> (+{computed.tpPips}p)
+                        </span>
+                      </div>
 
+                      <div className="flex items-center gap-2">
+                        <span className="text-slate-400 font-mono text-[11px] hidden sm:inline tabular-nums">
+                          12H Est:{' '}
+                          <strong className={isFocusedNoTrade && selectedSideMode === 'AUTO' ? 'text-slate-400' : 'text-[#00C261]'}>
+                            {isFocusedNoTrade && selectedSideMode === 'AUTO'
+                              ? 'Stand Aside'
+                              : `+$${computed.netProfitUsd.toFixed(2)}`}
+                          </strong>
+                        </span>
                         <button
                           type="button"
                           onClick={() => {
@@ -1441,7 +1501,7 @@ input double   MaxRiskUsdPerTrade  = ${computed.actualRiskUsd.toFixed(2)};`;
                               isFocusedNoTrade && selectedSideMode === 'AUTO'
                                 ? `REF (${computed.executionReadiness})`
                                 : computed.orderType;
-                            const fullTicket = `${computed.brokerSymbol} ${modeStr} | Price: ${shownEntry} | SL: ${shownSl} | TP1: ${shownTp1} | TP2: ${shownTp2} | Vol: ${computed.lotSize.toFixed(2)} Lots ($${computed.actualRiskUsd.toFixed(2)} Risk) | Broker: ${selectedBroker.toUpperCase()}`;
+                            const fullTicket = `${computed.brokerSymbol} ${modeStr} | Price: ${shownEntry} | SL: ${shownSl} | TP1: ${shownTp1} | TP2: ${shownTp2} | Vol: ${computed.lotSize.toFixed(2)} Lots | R:R ${computed.riskReward} ($${computed.actualRiskUsd.toFixed(2)} Risk) | Broker: ${selectedBroker.toUpperCase()}`;
                             handleQuickCopyValue(fullTicket, `full-ticket-${focusedMarket.pair}`);
                           }}
                           className={`px-3 py-1.5 rounded-xl font-black text-xs flex items-center gap-1.5 transition whitespace-nowrap shrink-0 ${
@@ -1457,130 +1517,69 @@ input double   MaxRiskUsdPerTrade  = ${computed.actualRiskUsd.toFixed(2)};`;
                           )}
                           <span>
                             {copiedCardPair === `full-ticket-${focusedMarket.pair}`
-                              ? 'Levels Copied ✓'
+                              ? 'Copied ✓'
                               : isFocusedNoTrade && selectedSideMode === 'AUTO'
                               ? 'Copy Ref Levels'
                               : 'Copy MT5 Ticket'}
                           </span>
                         </button>
                       </div>
-
-                      <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-xs">
-                        <div className="p-2.5 rounded-xl bg-slate-900 border border-slate-800 flex flex-col justify-between gap-1">
-                          <div>
-                            <span className="text-[10px] text-slate-400 block">
-                              {displayOrder ? 'Order Entry' : 'Entry Price'}
-                            </span>
-                            <strong className="text-sm text-white">{shownEntry}</strong>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => handleQuickCopyValue(shownEntry, `focus-entry-${focusedMarket.pair}`)}
-                            className="w-full py-1 px-2 rounded-lg bg-slate-950 hover:bg-slate-800 text-slate-200 border border-slate-800 text-[10px] font-bold flex items-center justify-center gap-1 transition"
-                          >
-                            {copiedCardPair === `focus-entry-${focusedMarket.pair}` ? (
-                              <Check className="w-3 h-3 text-[#00C261]" />
-                            ) : (
-                              <Copy className="w-3 h-3 text-[#D4AF37]" />
-                            )}
-                            <span>{copiedCardPair === `focus-entry-${focusedMarket.pair}` ? 'Copied' : 'Copy EP'}</span>
-                          </button>
-                        </div>
-
-                        <div className="p-2.5 rounded-xl bg-red-950/30 border border-red-500/40 flex flex-col justify-between gap-1">
-                          <div>
-                            <span className="text-[10px] text-red-300 block">Stop Loss (-{computed.slPips}p)</span>
-                            <strong className="text-sm text-red-400">{shownSl}</strong>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => handleQuickCopyValue(shownSl, `focus-sl-${focusedMarket.pair}`)}
-                            className="w-full py-1 px-2 rounded-lg bg-slate-950 hover:bg-red-900/60 text-red-200 border border-red-500/40 text-[10px] font-black flex items-center justify-center gap-1 transition"
-                          >
-                            {copiedCardPair === `focus-sl-${focusedMarket.pair}` ? (
-                              <Check className="w-3 h-3 text-[#00C261]" />
-                            ) : (
-                              <Copy className="w-3 h-3" />
-                            )}
-                            <span>{copiedCardPair === `focus-sl-${focusedMarket.pair}` ? 'Copied' : 'Copy SL'}</span>
-                          </button>
-                        </div>
-
-                        <div className="p-2.5 rounded-xl bg-cyan-950/30 border border-cyan-500/40 flex flex-col justify-between gap-1">
-                          <div>
-                            <span className="text-[10px] text-cyan-300 block">TP1 (50% BE Lock)</span>
-                            <strong className="text-sm text-cyan-300">{shownTp1}</strong>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => handleQuickCopyValue(shownTp1, `focus-tp1-${focusedMarket.pair}`)}
-                            className="w-full py-1 px-2 rounded-lg bg-slate-950 hover:bg-cyan-900/60 text-cyan-200 border border-cyan-500/40 text-[10px] font-bold flex items-center justify-center gap-1 transition"
-                          >
-                            {copiedCardPair === `focus-tp1-${focusedMarket.pair}` ? (
-                              <Check className="w-3 h-3 text-[#00C261]" />
-                            ) : (
-                              <Copy className="w-3 h-3" />
-                            )}
-                            <span>{copiedCardPair === `focus-tp1-${focusedMarket.pair}` ? 'Copied' : 'Copy TP1'}</span>
-                          </button>
-                        </div>
-
-                        <div className="p-2.5 rounded-xl bg-emerald-950/30 border border-emerald-500/40 flex flex-col justify-between gap-1">
-                          <div>
-                            <span className="text-[10px] text-emerald-300 block">TP2 Target (+{computed.tpPips}p)</span>
-                            <strong className="text-sm text-[#00C261]">{shownTp2}</strong>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => handleQuickCopyValue(shownTp2, `focus-tp2-${focusedMarket.pair}`)}
-                            className="w-full py-1 px-2 rounded-lg bg-slate-950 hover:bg-emerald-900/60 text-emerald-200 border border-emerald-500/40 text-[10px] font-black flex items-center justify-center gap-1 transition"
-                          >
-                            {copiedCardPair === `focus-tp2-${focusedMarket.pair}` ? (
-                              <Check className="w-3 h-3 text-[#00C261]" />
-                            ) : (
-                              <Copy className="w-3 h-3" />
-                            )}
-                            <span>{copiedCardPair === `focus-tp2-${focusedMarket.pair}` ? 'Copied' : 'Copy TP2'}</span>
-                          </button>
-                        </div>
-
-                        <div className="p-2.5 rounded-xl bg-slate-900 border border-slate-800 flex flex-col justify-between">
-                          <span className="text-[10px] text-slate-400 block">48H Extended TP3</span>
-                          <strong className="text-sm text-[#D4AF37]">{computed.tp3}</strong>
-                          <span className="text-[10px] text-cyan-300">+${computed.netProfit48hUsd.toFixed(2)} est.</span>
-                        </div>
-                      </div>
-
-                      {computed.trajectoryHorizons && computed.trajectoryHorizons.length > 0 && (
-                        <div className="grid grid-cols-1 md:grid-cols-3 gap-2 pt-1">
-                          {computed.trajectoryHorizons.map((step) => (
-                            <div
-                              key={step.horizon}
-                              className="p-2 rounded-xl bg-slate-900/75 border border-slate-800 space-y-0.5 text-xs"
-                            >
-                              <div className="flex items-center justify-between gap-1">
-                                <span className="text-[10px] text-[#D4AF37] font-black">{step.horizon}</span>
-                                <span className="text-[10px] text-[#00C261] font-bold">
-                                  +{step.targetPips}p · +${step.netProfitUsd.toFixed(2)}
-                                </span>
-                              </div>
-                              <strong className="text-xs text-white block">
-                                Target @ {step.targetPrice}
-                              </strong>
-                            </div>
-                          ))}
-                        </div>
-                      )}
                     </div>
 
-                    <PriceAlertManagerBar
-                      mode="pair"
-                      pair={focusedMarket.pair}
-                      livePrice={focusedMarket.price}
-                      ema20={focusedMarket.ema20}
-                      bosLevel={computed.bosAnalysis?.bosTriggerLevel || 0}
-                      tp1={shownTp1}
-                    />
+                    {/* Auto-Checked 4-Gate Pre-Trade Checklist */}
+                    <div className="px-3.5 py-2.5 rounded-2xl bg-[#0B101E] border border-slate-800 flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono tabular-nums">
+                      <div className="flex items-center gap-2 shrink-0">
+                        <span className="text-slate-400 font-bold uppercase tracking-wider text-[10px]">
+                          Pre-Trade Gates
+                        </span>
+                        <span
+                          className={`font-black ${
+                            gatesPassed === 4
+                              ? 'text-[#00C261]'
+                              : gatesPassed >= 3
+                              ? 'text-amber-300'
+                              : 'text-red-400'
+                          }`}
+                        >
+                          {gatesPassed}/4
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-x-4 gap-y-1 flex-wrap">
+                        <span className={`inline-flex items-center gap-1 font-bold ${gateTrendOk ? 'text-[#00C261]' : 'text-amber-300'}`}>
+                          {gateTrendOk ? <CheckCircle2 className="w-3.5 h-3.5" /> : <AlertTriangle className="w-3.5 h-3.5" />}
+                          <span>Trend ({computed.h1TrendDirection})</span>
+                        </span>
+                        <span className={`inline-flex items-center gap-1 font-bold ${gateSpreadOk ? 'text-[#00C261]' : 'text-amber-300'}`}>
+                          {gateSpreadOk ? <CheckCircle2 className="w-3.5 h-3.5" /> : <AlertTriangle className="w-3.5 h-3.5" />}
+                          <span>Spread ({(spreadRatio * 100).toFixed(0)}% SL)</span>
+                        </span>
+                        <span className={`inline-flex items-center gap-1 font-bold ${gateEdgeOk ? 'text-[#00C261]' : 'text-amber-300'}`}>
+                          {gateEdgeOk ? <CheckCircle2 className="w-3.5 h-3.5" /> : <AlertTriangle className="w-3.5 h-3.5" />}
+                          <span>
+                            {gateEdgeOk
+                              ? liveBt && liveBt.sampleTrades > 0
+                                ? `Edge (${liveBt.netExpectancyR >= 0 ? '+' : ''}${liveBt.netExpectancyR.toFixed(2)}R)`
+                                : 'Edge (Neutral)'
+                              : `Caution (${liveBt?.netExpectancyR.toFixed(2)}R)`}
+                          </span>
+                        </span>
+                        <span className={`inline-flex items-center gap-1 font-bold ${gateRiskOk ? 'text-[#00C261]' : 'text-red-400'}`}>
+                          {gateRiskOk ? <CheckCircle2 className="w-3.5 h-3.5" /> : <AlertTriangle className="w-3.5 h-3.5" />}
+                          <span>Risk ({computed.lotSize.toFixed(2)}L / ${computed.actualRiskUsd.toFixed(2)})</span>
+                        </span>
+                      </div>
+                    </div>
+
+                    {!focusMode && (
+                      <PriceAlertManagerBar
+                        mode="pair"
+                        pair={focusedMarket.pair}
+                        livePrice={focusedMarket.price}
+                        ema20={focusedMarket.ema20}
+                        bosLevel={computed.bosAnalysis?.bosTriggerLevel || 0}
+                        tp1={shownTp1}
+                      />
+                    )}
                   </div>
 
                   {/* RIGHT EXECUTION PANE: LIVE MT5 ORDER TICKET & ENTRY CONFIRMATION */}
@@ -1622,6 +1621,7 @@ input double   MaxRiskUsdPerTrade  = ${computed.actualRiskUsd.toFixed(2)};`;
                 </div>
 
                 {/* 5 CLICKABLE INDEPENDENT SUB-CARD TABS */}
+                {!focusMode && (
                 <div className="pt-2 border-t border-slate-800">
                   <div className="flex items-center gap-1.5 overflow-x-auto pb-2">
                     {subTabItems.map((tab) => {
@@ -1657,6 +1657,25 @@ input double   MaxRiskUsdPerTrade  = ${computed.actualRiskUsd.toFixed(2)};`;
                           computed={computed}
                           lockedOrder={displayOrder}
                         />
+
+                        <div className="p-3.5 rounded-2xl bg-slate-900/80 border border-slate-800 space-y-2 text-xs">
+                          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2">
+                            <span className="font-mono font-bold text-[#D4AF37]">
+                              Strategy Playbook &amp; MT5 Execution Notes · {computed.recommendedStrategy}
+                            </span>
+                            <span className="font-mono text-[11px] text-cyan-300">
+                              BID {computed.bidPrice} · ASK {computed.askPrice} · Fill @ {computed.executionFillPrice}
+                            </span>
+                          </div>
+                          <ul className="space-y-1.5 text-[11px] text-slate-300 font-sans">
+                            {computed.executionNotes.map((noteItem, idx) => (
+                              <li key={idx} className="flex items-start gap-2">
+                                <span className="text-[#00C261] font-mono font-bold shrink-0">0{idx + 1}.</span>
+                                <span>{noteItem}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
 
                         <div className="p-3.5 rounded-2xl bg-slate-900/80 border border-slate-800 flex flex-wrap items-center justify-between gap-3 text-xs">
                           <div>
@@ -1797,7 +1816,10 @@ input double   MaxRiskUsdPerTrade  = ${computed.actualRiskUsd.toFixed(2)};`;
                                       {computed.liveBacktest.sampleTrades > 0 ? `${computed.liveBacktest.tp1WinRatePct}%` : '—'}
                                     </strong>
                                     <span className="text-[10px] text-slate-500 block">
-                                      {computed.liveBacktest.sampleTrades} qualified trades
+                                      {computed.liveBacktest.sampleTrades} closed
+                                      {(computed.liveBacktest.openTrades ?? 0) > 0
+                                        ? ` · ${computed.liveBacktest.openTrades} open excl.`
+                                        : ''}
                                     </span>
                                   </div>
                                   <div className="p-2.5 rounded-xl bg-slate-950 border border-slate-800">
@@ -1814,7 +1836,7 @@ input double   MaxRiskUsdPerTrade  = ${computed.actualRiskUsd.toFixed(2)};`;
                                     <strong className="text-sm sm:text-base text-[#D4AF37]">
                                       {computed.liveBacktest.sampleTrades > 0 ? computed.liveBacktest.profitFactor.toFixed(2) : '—'}
                                     </strong>
-                                    <span className="text-[10px] text-slate-500 block">&gt; 1.40 = healthy</span>
+                                    <span className="text-[10px] text-slate-500 block">&gt; 1.15 = positive edge</span>
                                   </div>
                                   <div className="p-2.5 rounded-xl bg-slate-950 border border-slate-800">
                                     <span className="text-[10px] text-slate-400 block">Avg Expectancy / Trade</span>
@@ -2083,6 +2105,7 @@ input double   MaxRiskUsdPerTrade  = ${computed.actualRiskUsd.toFixed(2)};`;
                     )}
                   </div>
                 </div>
+                )}
 
                 {/* Bottom Card Return / Prev / Next Footer */}
                 <div className="flex flex-wrap items-center justify-between gap-2.5 pt-3 border-t border-slate-800">
@@ -2142,7 +2165,7 @@ input double   MaxRiskUsdPerTrade  = ${computed.actualRiskUsd.toFixed(2)};`;
                   <button
                     type="button"
                     onClick={() => {
-                      const fullTicket = `${computed.brokerSymbol} ${computed.direction} | EP ${shownEntry} | SL ${shownSl} | TP1 ${shownTp1} | TP2 ${shownTp2}`;
+                      const fullTicket = `${computed.brokerSymbol} ${computed.direction} | EP ${shownEntry} | SL ${shownSl} | TP1 ${shownTp1} | TP2 ${shownTp2} | Vol ${computed.lotSize.toFixed(2)}L | R:R ${computed.riskReward}`;
                       handleQuickCopyValue(fullTicket, `mob-ticket-${focusedMarket.pair}`);
                     }}
                     className="px-2.5 py-1.5 rounded-xl bg-slate-900 text-[#D4AF37] border border-[#D4AF37]/40 font-black text-xs whitespace-nowrap"
@@ -2315,34 +2338,40 @@ input double   MaxRiskUsdPerTrade  = ${computed.actualRiskUsd.toFixed(2)};`;
                 </div>
 
                 <div className="flex items-center gap-3 flex-wrap w-full lg:w-auto justify-between lg:justify-end">
-                  <div className="grid grid-cols-3 gap-2.5 text-xs bg-slate-950/90 px-4 py-2.5 rounded-2xl border border-slate-800">
-                    <div>
-                      <span className="text-[10px] text-slate-400 block">
-                        {isTopBlocked ? 'Ref Entry' : topComputed.executionReadiness === 'WAIT_PULLBACK' ? 'Limit EP' : 'Entry'}
-                      </span>
-                      <strong className={isTopBlocked ? 'text-slate-400' : 'text-white'}>
-                        {topComputed.executionReadiness === 'WAIT_PULLBACK'
-                          ? topComputed.advisoryEntryPrice
-                          : topComputed.entryPrice}
-                      </strong>
+                  {isTopBlocked ? (
+                    <div className="px-4 py-2.5 rounded-2xl bg-slate-950/90 border border-slate-800 text-xs text-slate-300 font-bold max-w-md truncate">
+                      {topComputed.executionReadinessReason}
                     </div>
-                    <div>
-                      <span className="text-[10px] text-red-400 block">
-                        {isTopBlocked ? 'Ref SL' : `SL (-$${topComputed.actualRiskUsd.toFixed(2)})`}
-                      </span>
-                      <strong className={isTopBlocked ? 'text-slate-400' : 'text-red-300'}>
-                        {topLoadedOrder ? topLoadedOrder.stopLoss : topComputed.stopLoss}
-                      </strong>
+                  ) : (
+                    <div className="grid grid-cols-3 gap-2.5 text-xs bg-slate-950/90 px-4 py-2.5 rounded-2xl border border-slate-800">
+                      <div>
+                        <span className="text-[10px] text-slate-400 block">
+                          {topComputed.executionReadiness === 'WAIT_PULLBACK' ? 'Limit EP' : 'Entry'}
+                        </span>
+                        <strong className="text-white">
+                          {topComputed.executionReadiness === 'WAIT_PULLBACK'
+                            ? topComputed.advisoryEntryPrice
+                            : topComputed.entryPrice}
+                        </strong>
+                      </div>
+                      <div>
+                        <span className="text-[10px] text-red-400 block">
+                          {`SL (-$${topComputed.actualRiskUsd.toFixed(2)})`}
+                        </span>
+                        <strong className="text-red-300">
+                          {topLoadedOrder ? topLoadedOrder.stopLoss : topComputed.stopLoss}
+                        </strong>
+                      </div>
+                      <div>
+                        <span className="text-[10px] text-emerald-400 block">
+                          {`TP2 (+$${topComputed.netProfitUsd.toFixed(2)})`}
+                        </span>
+                        <strong className="text-[#00C261]">
+                          {topLoadedOrder ? topLoadedOrder.tp2 : topComputed.tp2}
+                        </strong>
+                      </div>
                     </div>
-                    <div>
-                      <span className="text-[10px] text-emerald-400 block">
-                        {isTopBlocked ? 'Ref TP2' : `TP2 (+$${topComputed.netProfitUsd.toFixed(2)})`}
-                      </span>
-                      <strong className={isTopBlocked ? 'text-slate-400' : 'text-[#00C261]'}>
-                        {topLoadedOrder ? topLoadedOrder.tp2 : topComputed.tp2}
-                      </strong>
-                    </div>
-                  </div>
+                  )}
 
                   <span className="px-4 py-3 rounded-xl btn-gold text-black font-black text-xs uppercase tracking-wider flex items-center gap-1.5 whitespace-nowrap">
                     <span>Open Chart &amp; AI Card</span>
@@ -2564,8 +2593,14 @@ input double   MaxRiskUsdPerTrade  = ${computed.actualRiskUsd.toFixed(2)};`;
                   </thead>
                   <tbody className="divide-y divide-slate-800/70">
                     {filteredMarkets.map((m, idx) => {
-                      const activeTf = customTfs[m.pair] || m.recommendedTf;
-                      const cardSwings = computeCandleSwingLevels(m.candles);
+                      const activeTf = customTfs[m.pair] || 'H1';
+                      const rowBars =
+                        (activeTf === 'H1' || activeTf === 'H4' || activeTf === 'D1') &&
+                        m.h1Candles &&
+                        m.h1Candles.length >= 45
+                          ? m.h1Candles
+                          : m.candles;
+                      const cardSwings = computeCandleSwingLevels(rowBars);
                       const computed = computeRealChartTradeParams({
                         targetPair: m.pair,
                         targetTf: activeTf,
@@ -2576,7 +2611,8 @@ input double   MaxRiskUsdPerTrade  = ${computed.actualRiskUsd.toFixed(2)};`;
                         ema50: m.ema50,
                         rsi: m.rsi,
                         atrPips: m.atrPips,
-                        candles: m.candles,
+                        candles: rowBars,
+                        h1Candles: m.h1Candles,
                         swingLow: cardSwings.swingLow,
                         swingHigh: cardSwings.swingHigh,
                         change24hPct: m.change24hPct,
@@ -2636,6 +2672,16 @@ input double   MaxRiskUsdPerTrade  = ${computed.actualRiskUsd.toFixed(2)};`;
                                   ? 'MARKET CLOSED'
                                   : 'CHOP · NO TRADE'}
                               </span>
+                              {computed.liveBacktest &&
+                                computed.liveBacktest.sampleTrades >= 3 &&
+                                computed.liveBacktest.netExpectancyR < 0 && (
+                                  <span
+                                    className="px-1.5 py-0.5 rounded text-[9px] font-black bg-amber-500/15 text-amber-300 border border-amber-500/40 whitespace-nowrap"
+                                    title={`Recent live ${activeTf} window (${computed.liveBacktest.sampleTrades} closed) averaged ${computed.liveBacktest.netExpectancyR.toFixed(2)}R`}
+                                  >
+                                    CAUTION
+                                  </span>
+                                )}
                             </div>
                           </td>
                           <td className={`py-3 px-3 text-right ${isRowNoTrade ? 'text-slate-500' : 'text-slate-200'}`}>
@@ -2735,8 +2781,14 @@ input double   MaxRiskUsdPerTrade  = ${computed.actualRiskUsd.toFixed(2)};`;
             );
 
             const renderSummaryCard = (m: MarketScanData) => {
-              const activeTf = customTfs[m.pair] || m.recommendedTf;
-              const cardSwings = computeCandleSwingLevels(m.candles);
+              const activeTf = customTfs[m.pair] || 'H1';
+              const cardBars =
+                (activeTf === 'H1' || activeTf === 'H4' || activeTf === 'D1') &&
+                m.h1Candles &&
+                m.h1Candles.length >= 45
+                  ? m.h1Candles
+                  : m.candles;
+              const cardSwings = computeCandleSwingLevels(cardBars);
               const computed = computeRealChartTradeParams({
                 targetPair: m.pair,
                 targetTf: activeTf,
@@ -2747,7 +2799,8 @@ input double   MaxRiskUsdPerTrade  = ${computed.actualRiskUsd.toFixed(2)};`;
                 ema50: m.ema50,
                 rsi: m.rsi,
                 atrPips: m.atrPips,
-                candles: m.candles,
+                candles: cardBars,
+                h1Candles: m.h1Candles,
                 swingLow: cardSwings.swingLow,
                 swingHigh: cardSwings.swingHigh,
                 change24hPct: m.change24hPct,
@@ -2805,9 +2858,21 @@ input double   MaxRiskUsdPerTrade  = ${computed.actualRiskUsd.toFixed(2)};`;
                   <div className="space-y-2">
                     {/* Rank + Readiness Verdict */}
                     <div className="flex items-center justify-between gap-1 text-[10px]">
-                      <span className="text-[#D4AF37] font-black">
-                        #{rank} · {activeTf} · {computed.institutionalTelemetry ? `${computed.institutionalTelemetry.estimatedWinProbPct}% WinP` : `${computed.confidence}% AI`}
-                      </span>
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <span className="text-[#D4AF37] font-black truncate">
+                          #{rank} · {activeTf} · {computed.institutionalTelemetry ? `${computed.institutionalTelemetry.estimatedWinProbPct}% WinP` : `${computed.confidence}% AI`}
+                        </span>
+                        {computed.liveBacktest &&
+                          computed.liveBacktest.sampleTrades >= 3 &&
+                          computed.liveBacktest.netExpectancyR < 0 && (
+                            <span
+                              className="px-1 py-0.5 rounded text-[9px] font-black bg-amber-500/15 text-amber-300 border border-amber-500/40 shrink-0"
+                              title={`Recent live ${activeTf} window (${computed.liveBacktest.sampleTrades} closed) averaged ${computed.liveBacktest.netExpectancyR.toFixed(2)}R`}
+                            >
+                              CAUTION
+                            </span>
+                          )}
+                      </div>
                       <span
                         className={`px-2 py-0.5 rounded font-black ${
                           computed.executionReadiness === 'READY_ENTER'
@@ -2954,68 +3019,82 @@ input double   MaxRiskUsdPerTrade  = ${computed.actualRiskUsd.toFixed(2)};`;
                     </div>
                   )}
 
-                  {/* Concise SL & TP Summary Box */}
-                  <div
-                    onClick={(e) => e.stopPropagation()}
-                    className={`p-2.5 rounded-xl bg-slate-900/90 border border-slate-800/80 text-xs space-y-2 ${
-                      isCardNoTrade ? 'opacity-70' : ''
-                    }`}
-                  >
-                    <div className="grid grid-cols-2 gap-1.5">
-                      <div className="flex items-center justify-between gap-1 bg-slate-950/70 px-2 py-1 rounded-lg border border-red-500/25">
-                        <div className="min-w-0">
-                          <span className="text-[9px] text-red-400 block">
-                            {isCardNoTrade ? 'Ref SL' : `SL (-${computed.slPips}p)`}
-                          </span>
-                          <strong className="text-red-300 text-[11px] truncate block">{cardSl}</strong>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => handleQuickCopyValue(cardSl, `card-sl-${m.pair}`)}
-                          className="p-1 rounded bg-slate-900 hover:bg-red-950 text-red-300 border border-slate-700 shrink-0"
-                          title={`Copy Stop Loss ${cardSl}`}
-                        >
-                          {copiedCardPair === `card-sl-${m.pair}` ? (
-                            <Check className="w-3 h-3 text-[#00C261]" />
-                          ) : (
-                            <Copy className="w-3 h-3" />
-                          )}
-                        </button>
-                      </div>
-
-                      <div className="flex items-center justify-between gap-1 bg-slate-950/70 px-2 py-1 rounded-lg border border-emerald-500/25">
-                        <div className="min-w-0">
-                          <span className="text-[9px] text-emerald-400 block">
-                            {isCardNoTrade ? 'Ref TP' : `TP (+${computed.tpPips}p)`}
-                          </span>
-                          <strong className="text-[#00C261] text-[11px] truncate block">{cardTp}</strong>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => handleQuickCopyValue(cardTp, `card-tp-${m.pair}`)}
-                          className="p-1 rounded bg-slate-900 hover:bg-emerald-950 text-[#00C261] border border-slate-700 shrink-0"
-                          title={`Copy Take Profit ${cardTp}`}
-                        >
-                          {copiedCardPair === `card-tp-${m.pair}` ? (
-                            <Check className="w-3 h-3 text-[#00C261]" />
-                          ) : (
-                            <Copy className="w-3 h-3" />
-                          )}
-                        </button>
-                      </div>
+                  {/* Concise Execution Plan vs Clean Stand-Aside Notice */}
+                  {isCardNoTrade ? (
+                    <div
+                      onClick={(e) => e.stopPropagation()}
+                      className="p-2.5 rounded-xl bg-slate-950/80 border border-slate-800/80 text-[11px] text-slate-400 space-y-1"
+                    >
+                      <strong className="text-slate-200 block text-[10px] uppercase tracking-wider">
+                        {computed.executionReadiness === 'NO_TRADE_CLOSED'
+                          ? 'Session Closed · Stand Aside'
+                          : 'No High-Probability Edge · Stand Aside'}
+                      </strong>
+                      <p className="text-[10px] text-slate-400 line-clamp-2 leading-relaxed">
+                        {computed.executionReadinessReason}
+                      </p>
                     </div>
+                  ) : (
+                    <div
+                      onClick={(e) => e.stopPropagation()}
+                      className="p-2.5 rounded-xl bg-slate-900/90 border border-slate-800/80 text-xs space-y-2"
+                    >
+                      <div className="grid grid-cols-2 gap-1.5">
+                        <div className="flex items-center justify-between gap-1 bg-slate-950/70 px-2 py-1 rounded-lg border border-red-500/25">
+                          <div className="min-w-0">
+                            <span className="text-[9px] text-red-400 block">
+                              {`SL (-${computed.slPips}p)`}
+                            </span>
+                            <strong className="text-red-300 text-[11px] truncate block">{cardSl}</strong>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => handleQuickCopyValue(cardSl, `card-sl-${m.pair}`)}
+                            className="p-1 rounded bg-slate-900 hover:bg-red-950 text-red-300 border border-slate-700 shrink-0"
+                            title={`Copy Stop Loss ${cardSl}`}
+                          >
+                            {copiedCardPair === `card-sl-${m.pair}` ? (
+                              <Check className="w-3 h-3 text-[#00C261]" />
+                            ) : (
+                              <Copy className="w-3 h-3" />
+                            )}
+                          </button>
+                        </div>
 
-                    <EntryConfirmationController
-                      pair={m.pair}
-                      computed={computed}
-                      kenyaTiming={kenyaTiming}
-                      livePrice={m.price}
-                      timeframe={activeTf}
-                      lockedOrder={loadedOrder}
-                      variant="compact"
-                      onInspectDetails={() => handleOpenPairCard(m.pair)}
-                    />
-                  </div>
+                        <div className="flex items-center justify-between gap-1 bg-slate-950/70 px-2 py-1 rounded-lg border border-emerald-500/25">
+                          <div className="min-w-0">
+                            <span className="text-[9px] text-emerald-400 block">
+                              {`TP2 (+${computed.tpPips}p)`}
+                            </span>
+                            <strong className="text-[#00C261] text-[11px] truncate block">{cardTp}</strong>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => handleQuickCopyValue(cardTp, `card-tp-${m.pair}`)}
+                            className="p-1 rounded bg-slate-900 hover:bg-emerald-950 text-[#00C261] border border-slate-700 shrink-0"
+                            title={`Copy Take Profit ${cardTp}`}
+                          >
+                            {copiedCardPair === `card-tp-${m.pair}` ? (
+                              <Check className="w-3 h-3 text-[#00C261]" />
+                            ) : (
+                              <Copy className="w-3 h-3" />
+                            )}
+                          </button>
+                        </div>
+                      </div>
+
+                      <EntryConfirmationController
+                        pair={m.pair}
+                        computed={computed}
+                        kenyaTiming={kenyaTiming}
+                        livePrice={m.price}
+                        timeframe={activeTf}
+                        lockedOrder={loadedOrder}
+                        variant="compact"
+                        onInspectDetails={() => handleOpenPairCard(m.pair)}
+                      />
+                    </div>
+                  )}
 
                   {/* Single Primary Footer Action Row */}
                   <div className="flex items-center justify-between gap-1.5 pt-1 border-t border-slate-800/80 text-[10px]">

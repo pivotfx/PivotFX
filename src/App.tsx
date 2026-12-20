@@ -8,6 +8,7 @@ import { PageTab, PriceAlertRule } from './types';
 import { PILLARS_MASTERCLASS_DATA } from './data/pillarsMasterclassData';
 import { Navbar } from './components/common/Navbar';
 import { Footer } from './components/common/Footer';
+import { ErrorBoundary } from './components/common/ErrorBoundary';
 import { LandingPage } from './pages/LandingPage';
 import { BellRing, ArrowUpRight, X } from 'lucide-react';
 
@@ -191,7 +192,8 @@ export default function App() {
   const activePillar = PILLARS_MASTERCLASS_DATA.find((p) => p.id === activeTab);
 
   return (
-    <div className="min-h-screen bg-[#080C14] text-slate-100 flex flex-col selection:bg-[#D4AF37]/30 selection:text-[#F3E5AB]">
+    <ErrorBoundary>
+      <div className="min-h-screen bg-[#080C14] text-slate-100 flex flex-col selection:bg-[#D4AF37]/30 selection:text-[#F3E5AB]">
       <Navbar
         activeTab={activeTab}
         onSelectTab={handleSelectTab}
@@ -282,5 +284,6 @@ export default function App() {
         </div>
       )}
     </div>
+    </ErrorBoundary>
   );
 }

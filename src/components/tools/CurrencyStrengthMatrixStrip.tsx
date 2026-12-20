@@ -12,7 +12,7 @@ export const CurrencyStrengthMatrixStrip: React.FC<CurrencyStrengthMatrixStripPr
   markets,
   onSelectPair
 }) => {
-  const [expanded, setExpanded] = useState(true);
+  const [expanded, setExpanded] = useState(false);
   const report = computeCurrencyStrengthMatrix(markets);
 
   return (

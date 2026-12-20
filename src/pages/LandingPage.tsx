@@ -1,9 +1,12 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { CurrencyPair, PageTab } from '../types';
 import { PILLARS_MASTERCLASS_DATA } from '../data/pillarsMasterclassData';
 import {
   globalLiveStream,
   getCurrentMacroContext,
+  resolveMarketDirection,
+  runLiveCandleBacktest,
+  getBrokerSpreadForPair,
 } from '../utils/liveMarketEngine';
 import { EatSessionPlaybookMatrix } from '../components/common/EatSessionPlaybookMatrix';
 import heroDeskImg from '../assets/images/hero_desk_telemetry_1793873187661.jpg';
@@ -30,22 +33,67 @@ interface LandingPageProps {
 
 export const LandingPage: React.FC<LandingPageProps> = ({
   onSelectPillar,
+  onOpenPairWorkspace,
 }) => {
   const [macroTick, setMacroTick] = useState<number>(() => Date.now());
   const [heroImgFailed, setHeroImgFailed] = useState<boolean>(false);
+  const [liveMarkets, setLiveMarkets] = useState(() => globalLiveStream.getState().markets);
 
   useEffect(() => {
     const id = window.setInterval(() => setMacroTick(Date.now()), 1000);
-    return () => window.clearInterval(id);
+    const unsub = globalLiveStream.subscribe((next) => setLiveMarkets(next.markets));
+    return () => {
+      window.clearInterval(id);
+      unsub();
+    };
   }, []);
 
   // Recompute live Nairobi EAT Day & Time every second alongside live macro pctMap
   void macroTick;
   const pctMap: Partial<Record<CurrencyPair, number>> = {};
-  globalLiveStream.getState().markets.forEach((m) => {
+  liveMarkets.forEach((m) => {
     pctMap[m.pair] = m.change24hPct;
   });
   const macroContext = getCurrentMacroContext(pctMap);
+
+  const liveH1StatsByPair = useMemo(() => {
+    const map: Partial<Record<CurrencyPair, { sampleTrades: number; netExpectancyR: number; isCaution: boolean }>> = {};
+    liveMarkets.forEach((m) => {
+      const bars = m.h1Candles && m.h1Candles.length >= 45 ? m.h1Candles : m.candles;
+      if (!bars || bars.length < 45) return;
+      const bt = runLiveCandleBacktest({
+        pair: m.pair,
+        candles: bars,
+        h1Candles: m.h1Candles,
+        atrPips: m.atrPips,
+        brokerSpread: getBrokerSpreadForPair(m.pair, 'fxpesa'),
+      });
+      map[m.pair] = {
+        sampleTrades: bt.sampleTrades,
+        netExpectancyR: bt.netExpectancyR,
+        isCaution: bt.sampleTrades >= 3 && bt.netExpectancyR < 0,
+      };
+    });
+    return map;
+  }, [liveMarkets]);
+
+  const spotlightMarkets = [...liveMarkets]
+    .sort((a, b) => {
+      const readinessRank = (gate?: string) => {
+        if (gate === 'READY_ENTER') return 4;
+        if (gate === 'WAIT_PULLBACK') return 3;
+        if (gate === 'NO_TRADE_CHOP') return 1;
+        if (gate === 'NO_TRADE_CLOSED') return 0;
+        return 2;
+      };
+      const rDiff = readinessRank(b.executionReadiness) - readinessRank(a.executionReadiness);
+      if (rDiff !== 0) return rDiff;
+      const aCaution = liveH1StatsByPair[a.pair]?.isCaution ? 1 : 0;
+      const bCaution = liveH1StatsByPair[b.pair]?.isCaution ? 1 : 0;
+      if (aCaution !== bCaution) return aCaution - bCaution;
+      return (b.confidence || 0) - (a.confidence || 0);
+    })
+    .slice(0, 3);
 
   const getPillarIcon = (number: string) => {
     switch (number) {
@@ -76,6 +124,14 @@ export const LandingPage: React.FC<LandingPageProps> = ({
 
   const handleOpenCameraScanner = () => {
     globalLiveStream.requestOpenScannerView('camera');
+  };
+
+  const handleInspectPair = (pair: CurrencyPair) => {
+    if (onOpenPairWorkspace) {
+      onOpenPairWorkspace(pair);
+    } else {
+      globalLiveStream.requestOpenScannerView('favorable_chart', pair);
+    }
   };
 
   const pillar04 = PILLARS_MASTERCLASS_DATA.find((p) => p.number === '04');
@@ -190,6 +246,100 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           </div>
         </div>
       </section>
+
+      {/* 1B. LIVE DESK SPOTLIGHT (TOP 3 RANKED INSTRUMENTS) */}
+      {spotlightMarkets.length > 0 && (
+        <section className="space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-xs font-mono text-slate-300 tabular-nums">
+              <span className="text-[#D4AF37] font-bold">Live Desk Spotlight</span>
+              <span aria-hidden="true" className="text-slate-600">·</span>
+              <span className="text-slate-400">Highest readiness &amp; 12-factor alignment right now</span>
+            </div>
+            <button
+              type="button"
+              onClick={handleOpenMarketRadar}
+              className="text-xs font-mono font-bold text-[#D4AF37] hover:text-white transition inline-flex items-center gap-1 whitespace-nowrap shrink-0 self-start sm:self-auto"
+            >
+              <span>Inspect All 15 Markets</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            {spotlightMarkets.map((m) => {
+              const isClosed = m.executionReadiness === 'NO_TRADE_CLOSED';
+              const isChop = m.executionReadiness === 'NO_TRADE_CHOP' || m.bias === 'NEUTRAL_CHOP';
+              const btStats = liveH1StatsByPair[m.pair];
+              const isCaution = Boolean(btStats?.isCaution);
+              const dirLabel = isClosed ? 'CLOSED' : isChop ? 'STAND ASIDE' : resolveMarketDirection(m);
+              const readinessLabel =
+                m.executionReadiness === 'READY_ENTER'
+                  ? 'Ready Enter'
+                  : m.executionReadiness === 'WAIT_PULLBACK'
+                  ? 'Wait Pullback'
+                  : m.executionReadiness === 'NO_TRADE_CLOSED'
+                  ? 'Market Closed'
+                  : 'Chop / Stand Aside';
+              const dirColor = isClosed || isChop
+                ? 'text-slate-400'
+                : dirLabel === 'BUY'
+                ? 'text-[#00C261]'
+                : 'text-red-400';
+
+              return (
+                <button
+                  key={m.pair}
+                  type="button"
+                  onClick={() => handleInspectPair(m.pair)}
+                  className="group p-5 rounded-2xl bg-[#0B101E] border border-slate-800 hover:border-[#D4AF37] transition text-left flex flex-col justify-between space-y-3 font-mono tabular-nums"
+                >
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="text-base font-black text-white group-hover:text-[#D4AF37] transition-colors">
+                          {m.pair}
+                        </span>
+                        {isCaution && btStats && (
+                          <span className="text-[10px] font-black text-amber-300 border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 rounded whitespace-nowrap shrink-0">
+                            CAUTION · {btStats.netExpectancyR.toFixed(2)}R
+                          </span>
+                        )}
+                      </div>
+                      <span className={`font-black whitespace-nowrap shrink-0 ${dirColor}`}>
+                        {dirLabel} · {readinessLabel}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2 text-[11px] text-slate-400">
+                      <span>Spot {m.price}</span>
+                      <span aria-hidden="true">·</span>
+                      <span className={m.change24hPct >= 0 ? 'text-[#00C261]' : 'text-red-400'}>
+                        {m.change24hPct >= 0 ? `+${m.change24hPct.toFixed(2)}%` : `${m.change24hPct.toFixed(2)}%`}
+                      </span>
+                      <span aria-hidden="true">·</span>
+                      <span>H1</span>
+                    </div>
+                    <p className="text-xs font-sans text-slate-300 line-clamp-1 pt-0.5">
+                      {m.recommendedStrategy || m.trendDirection}
+                    </p>
+                  </div>
+
+                  <div className="pt-2.5 border-t border-slate-800/80 flex items-center justify-between text-[11px] text-slate-400">
+                    <span>
+                      SL {m.suggestedSL} <span aria-hidden="true">·</span> TP2{' '}
+                      <strong className="text-[#00C261]">{m.suggestedTP2}</strong>
+                    </span>
+                    <span className="text-[#D4AF37] font-bold inline-flex items-center gap-1 whitespace-nowrap shrink-0">
+                      <span>Open Chart</span>
+                      <ArrowRight className="w-3 h-3 group-hover:translate-x-0.5 transition-transform" />
+                    </span>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       {/* 2. NINE INDEPENDENT INSTITUTIONAL PILLAR CARDS (CLICK TO ENTER WORKSTATION) */}
       <section className="space-y-6">

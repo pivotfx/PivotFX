@@ -1,6 +1,11 @@
 import React, { useState, useEffect } from 'react';
-import { ChartReplayMarker, CurrencyPair, Timeframe } from '../../types';
-import { OhlcCandle, StructureBosAnalysis, getPairSpecs } from '../../utils/liveMarketEngine';
+import { BrokerId, ChartReplayMarker, CurrencyPair, Timeframe } from '../../types';
+import {
+  OhlcCandle,
+  StructureBosAnalysis,
+  getPairSpecs,
+  getBrokerSpreadForPair,
+} from '../../utils/liveMarketEngine';
 import {
   CandlestickChart,
   TrendingUp,
@@ -37,6 +42,8 @@ interface LiveInteractiveCandleChartProps {
   change24hPct?: number;
   lotSize?: number;
   riskUsd?: number;
+  broker?: BrokerId;
+  brokerSpread?: number;
   executionReadiness?: 'READY_ENTER' | 'WAIT_PULLBACK' | 'NO_TRADE_CHOP' | 'NO_TRADE_CLOSED';
   executionReadinessReason?: string;
   bosAnalysis?: StructureBosAnalysis;
@@ -98,6 +105,8 @@ export const LiveInteractiveCandleChart: React.FC<LiveInteractiveCandleChartProp
   change24hPct = 0,
   lotSize,
   riskUsd,
+  broker = 'fxpesa',
+  brokerSpread,
   executionReadiness,
   executionReadinessReason,
   bosAnalysis,
@@ -106,7 +115,12 @@ export const LiveInteractiveCandleChart: React.FC<LiveInteractiveCandleChartProp
   onResetToLiveStream,
 }) => {
   const { decimals, pipMultiplier } = getPairSpecs(pair);
+  const resolvedSpreadPips = Number(
+    (brokerSpread ?? getBrokerSpreadForPair(pair, broker)).toFixed(1)
+  );
   const safeLivePrice = Number.isFinite(livePrice) && livePrice > 0 ? livePrice : Number.isFinite(entryPrice) && entryPrice > 0 ? entryPrice : 1;
+  const bidQuote = safeLivePrice;
+  const askQuote = Number((safeLivePrice + resolvedSpreadPips / pipMultiplier).toFixed(decimals));
   const safeChange24hPct = Number.isFinite(change24hPct) ? change24hPct : 0;
   const safeEma20 = Number.isFinite(ema20) && ema20 > 0 ? ema20 : safeLivePrice;
   const safeEma50 = Number.isFinite(ema50) && ema50 > 0 ? ema50 : safeLivePrice;
@@ -300,6 +314,14 @@ export const LiveInteractiveCandleChart: React.FC<LiveInteractiveCandleChartProp
     hoveredIdx !== null && visibleCandles[hoveredIdx]
       ? visibleCandles[hoveredIdx]
       : visibleCandles[visibleCandles.length - 1];
+  const inspectedTimeEat = inspectedCandle?.time
+    ? new Date(inspectedCandle.time * 1000).toLocaleTimeString('en-GB', {
+        timeZone: 'Africa/Nairobi',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false,
+      }) + ' EAT'
+    : null;
 
   const isBtc = pair.includes('BTC');
   const isEth = pair.includes('ETH');
@@ -609,6 +631,9 @@ export const LiveInteractiveCandleChart: React.FC<LiveInteractiveCandleChartProp
         <div className="flex items-center gap-2 text-[11px] text-slate-300 flex-wrap">
           {inspectedCandle && (
             <div className="flex items-center gap-2 bg-slate-950 px-2 py-0.5 rounded-lg border border-slate-800 text-[10px]">
+              {inspectedTimeEat && (
+                <span className="text-[#D4AF37] font-bold">{inspectedTimeEat}</span>
+              )}
               <span>O:{inspectedCandle.open.toFixed(decimals)}</span>
               <span className="text-emerald-400">H:{inspectedCandle.high.toFixed(decimals)}</span>
               <span className="text-red-400">L:{inspectedCandle.low.toFixed(decimals)}</span>
@@ -816,6 +841,20 @@ export const LiveInteractiveCandleChart: React.FC<LiveInteractiveCandleChartProp
               stroke="#22D3EE"
               strokeWidth="2"
               points={ema20Points}
+            />
+          )}
+
+          {/* Vertical Hover Crosshair Guide */}
+          {hoveredIdx !== null && visibleCandles[hoveredIdx] && (
+            <line
+              x1={indexToX(hoveredIdx)}
+              y1={padTop}
+              x2={indexToX(hoveredIdx)}
+              y2={svgHeight - padBottom}
+              stroke="rgba(212,175,55,0.45)"
+              strokeWidth="1"
+              strokeDasharray="3 3"
+              pointerEvents="none"
             />
           )}
 
@@ -1237,7 +1276,11 @@ export const LiveInteractiveCandleChart: React.FC<LiveInteractiveCandleChartProp
             </span>
           )}
         </div>
-        <div className="flex items-center gap-3 text-[10px] font-bold text-slate-300">
+        <div className="flex items-center gap-3 text-[10px] font-bold text-slate-300 flex-wrap">
+          <span className="text-slate-400">
+            Bid <strong className="text-white">{bidQuote.toFixed(decimals)}</strong> · Ask{' '}
+            <strong className="text-cyan-300">{askQuote.toFixed(decimals)}</strong> ({resolvedSpreadPips}p)
+          </span>
           <span>
             Risk: <strong className="text-red-400">-{slDistPips}p</strong>
           </span>

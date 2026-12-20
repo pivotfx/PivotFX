@@ -353,7 +353,7 @@ export const ActiveMarketOrderPanel: React.FC<ActiveMarketOrderPanelProps> = ({
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between gap-1.5 pt-1">
+                <div className="flex items-center justify-between gap-1.5 pt-1 flex-wrap">
                   <button
                     type="button"
                     onClick={() => handleApplySmartAction(ord.pair, 'LOCK_PROFIT_55')}
@@ -361,6 +361,23 @@ export const ActiveMarketOrderPanel: React.FC<ActiveMarketOrderPanelProps> = ({
                   >
                     +Lock SL
                   </button>
+                  {!ord.partialTp1Banked && metrics.isInProfit && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const updated = globalLiveStream.bankPartialTp1(ord.pair);
+                        if (updated) {
+                          flashNotice(
+                            `BANKED 50% @ TP1 (${ord.pair}): +$${(updated.partialBankedUsd || 0).toFixed(2)} · BE SL ${updated.stopLoss}`
+                          );
+                        }
+                      }}
+                      className="px-2 py-1 rounded-lg bg-cyan-950/80 hover:bg-cyan-400 text-cyan-200 hover:text-black border border-cyan-500/40 font-black text-[10px] transition whitespace-nowrap"
+                      title="Bank 50% volume now and move Stop Loss to Breakeven"
+                    >
+                      50% + BE
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => copyValue(String(ord.stopLoss), `sum-sl-${ord.pair}`)}
@@ -951,7 +968,11 @@ export const ActiveMarketOrderPanel: React.FC<ActiveMarketOrderPanelProps> = ({
     ema50: activeMarket.ema50,
     rsi: activeMarket.rsi,
     atrPips: activeMarket.atrPips,
+    adxStrength: activeMarket.adxStrength,
+    macdBias: activeMarket.macdBias,
+    macdHistogram: activeMarket.macdHistogram,
     candles: activeMarket.candles,
+    h1Candles: activeMarket.h1Candles,
     swingLow: swings.swingLow,
     swingHigh: swings.swingHigh,
     macro: liveMacro,
@@ -959,6 +980,7 @@ export const ActiveMarketOrderPanel: React.FC<ActiveMarketOrderPanelProps> = ({
     previousDirection: direction,
     h1TrendDirection: activeMarket.h1TrendDirection,
     change24hPct: activeMarket.change24hPct,
+    bosAnalysis: activeMarket.bosAnalysis,
     riskConfig
   });
 
@@ -1144,6 +1166,28 @@ export const ActiveMarketOrderPanel: React.FC<ActiveMarketOrderPanelProps> = ({
         </div>
       </div>
 
+      {/* MT5 Bid/Ask Quote Clarity + Strategy Note */}
+      <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-[11px]">
+        <div className="flex items-center gap-3 flex-wrap">
+          <span>
+            <span className="text-slate-400">BID:</span>{' '}
+            <strong className="text-white">{computed.bidPrice}</strong>
+          </span>
+          <span>
+            <span className="text-slate-400">ASK:</span>{' '}
+            <strong className="text-[#D4AF37]">{computed.askPrice}</strong>
+          </span>
+          <span className="text-cyan-300">
+            {computed.direction === 'BUY'
+              ? `BUY Fills @ ASK ${computed.askPrice}`
+              : `SELL Fills @ BID ${computed.bidPrice} (SL triggers on ASK)`}
+          </span>
+        </div>
+        <span className="text-slate-300 font-sans text-[11px] truncate">
+          Setup: <strong className="text-[#00C261] font-mono">{computed.recommendedStrategy}</strong>
+        </span>
+      </div>
+
       {/* Active Armed Pending LIMIT Card for this Pair */}
       {!existingOrder && activePendingLimit && (
         <div className="p-3.5 rounded-xl bg-amber-950/30 border border-amber-500/55 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs">
@@ -1313,6 +1357,7 @@ export const ActiveMarketOrderPanel: React.FC<ActiveMarketOrderPanelProps> = ({
 
               <button
                 type="button"
+                disabled={computed.executionReadiness === 'NO_TRADE_CLOSED'}
                 onClick={() => {
                   const armed = globalLiveStream.armPendingLimitOrder({
                     pair,
@@ -1331,13 +1376,14 @@ export const ActiveMarketOrderPanel: React.FC<ActiveMarketOrderPanelProps> = ({
                     );
                   }
                 }}
-                className="px-3.5 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-400 text-amber-300 hover:text-black border border-amber-400/50 font-black text-xs transition whitespace-nowrap"
+                className="px-3.5 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-400 disabled:opacity-40 disabled:cursor-not-allowed text-amber-300 hover:text-black border border-amber-400/50 font-black text-xs transition whitespace-nowrap"
               >
                 Arm {computed.direction} LIMIT @ {advisoryLimitPrice}
               </button>
 
               <button
                 type="button"
+                disabled={computed.executionReadiness === 'NO_TRADE_CLOSED'}
                 onClick={() => {
                   onSideSyncRequest?.('BUY');
                   handleLoadOrder(
@@ -1347,14 +1393,19 @@ export const ActiveMarketOrderPanel: React.FC<ActiveMarketOrderPanelProps> = ({
                     !isNaN(parsedCustomEntry) && parsedCustomEntry > 0 ? parsedCustomEntry : undefined
                   );
                 }}
-                className="px-3.5 py-2 rounded-xl bg-[#00C261] hover:bg-[#00dc6e] text-black font-black text-xs uppercase tracking-wider transition whitespace-nowrap shadow-md"
-                title="MT5 One-Click: Execute BUY & lock Chart + SL/TP to BUY trajectory"
+                className="px-3.5 py-2 rounded-xl bg-[#00C261] hover:bg-[#00dc6e] disabled:opacity-40 disabled:cursor-not-allowed text-black font-black text-xs uppercase tracking-wider transition whitespace-nowrap shadow-md"
+                title={
+                  computed.executionReadiness === 'NO_TRADE_CLOSED'
+                    ? 'Market closed — live execution locked until open'
+                    : 'MT5 One-Click: Execute BUY & lock Chart + SL/TP to BUY trajectory'
+                }
               >
                 ▲ BUY (Chart+Order)
               </button>
 
               <button
                 type="button"
+                disabled={computed.executionReadiness === 'NO_TRADE_CLOSED'}
                 onClick={() => {
                   onSideSyncRequest?.('SELL');
                   handleLoadOrder(
@@ -1364,8 +1415,12 @@ export const ActiveMarketOrderPanel: React.FC<ActiveMarketOrderPanelProps> = ({
                     !isNaN(parsedCustomEntry) && parsedCustomEntry > 0 ? parsedCustomEntry : undefined
                   );
                 }}
-                className="px-3.5 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-white font-black text-xs uppercase tracking-wider transition whitespace-nowrap shadow-md"
-                title="MT5 One-Click: Execute SELL & lock Chart + SL/TP to SELL trajectory"
+                className="px-3.5 py-2 rounded-xl bg-red-600 hover:bg-red-500 disabled:opacity-40 disabled:cursor-not-allowed text-white font-black text-xs uppercase tracking-wider transition whitespace-nowrap shadow-md"
+                title={
+                  computed.executionReadiness === 'NO_TRADE_CLOSED'
+                    ? 'Market closed — live execution locked until open'
+                    : 'MT5 One-Click: Execute SELL & lock Chart + SL/TP to SELL trajectory'
+                }
               >
                 ▼ SELL (Chart+Order)
               </button>
@@ -1373,6 +1428,7 @@ export const ActiveMarketOrderPanel: React.FC<ActiveMarketOrderPanelProps> = ({
 
             <button
               type="button"
+              disabled={computed.executionReadiness === 'NO_TRADE_CLOSED'}
               onClick={() =>
                 handleLoadOrder(
                   pair,
@@ -1381,7 +1437,7 @@ export const ActiveMarketOrderPanel: React.FC<ActiveMarketOrderPanelProps> = ({
                   !isNaN(parsedCustomEntry) && parsedCustomEntry > 0 ? parsedCustomEntry : undefined
                 )
               }
-              className={`px-4 py-2 rounded-xl font-black text-xs uppercase tracking-wider flex items-center gap-1.5 transition shadow-lg whitespace-nowrap ${
+              className={`px-4 py-2 rounded-xl font-black text-xs uppercase tracking-wider flex items-center gap-1.5 transition shadow-lg whitespace-nowrap disabled:opacity-45 disabled:cursor-not-allowed ${
                 isNoTradeGate
                   ? 'bg-slate-800 hover:bg-slate-700 text-amber-300 border border-amber-500/40'
                   : isBuyPlanned
@@ -1391,9 +1447,11 @@ export const ActiveMarketOrderPanel: React.FC<ActiveMarketOrderPanelProps> = ({
             >
               <CheckCircle2 className="w-4 h-4" />
               <span>
-                {isNoTradeGate
+                {computed.executionReadiness === 'NO_TRADE_CLOSED'
+                  ? 'Market Closed (Locked)'
+                  : isNoTradeGate
                   ? `Log ${computed.direction} (Gate Override)`
-                  : `Confirm ${computed.direction} @ ${computed.entryPrice}`}
+                  : `Confirm ${computed.direction} @ ${computed.executionFillPrice}`}
               </span>
             </button>
           </div>

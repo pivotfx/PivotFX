@@ -404,7 +404,7 @@ export const PillarMasterclassPage: React.FC<PillarMasterclassPageProps> = ({
                 className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-slate-950 hover:bg-slate-800 text-[#D4AF37] hover:text-white border border-[#D4AF37]/40 text-xs font-mono font-bold transition group"
               >
                 <ArrowLeft className="w-4 h-4 group-hover:-translate-x-1 transition-transform" />
-                <span>← Return to Pillar {pillar.number} Interactive Tools</span>
+                <span>Return to Pillar {pillar.number} Interactive Tools</span>
               </button>
 
               <div className="relative w-full sm:w-72">

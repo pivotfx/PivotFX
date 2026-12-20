@@ -30,11 +30,13 @@ export const PsychologyInteractiveTools: React.FC = () => {
   });
 
   const [timeLeftSec, setTimeLeftSec] = useState<number>(0);
+  const [confirmEarlyUnlock, setConfirmEarlyUnlock] = useState<boolean>(false);
 
   // Countdown timer effect
   useEffect(() => {
     if (!killSwitchUntil) {
       setTimeLeftSec(0);
+      setConfirmEarlyUnlock(false);
       return;
     }
     const update = () => {
@@ -42,6 +44,7 @@ export const PsychologyInteractiveTools: React.FC = () => {
       setTimeLeftSec(remaining);
       if (remaining <= 0) {
         setKillSwitchUntil(null);
+        setConfirmEarlyUnlock(false);
         localStorage.removeItem('pivotfx_killswitch_until');
       }
     };
@@ -53,14 +56,14 @@ export const PsychologyInteractiveTools: React.FC = () => {
   const handleActivateKillSwitch = (minutes: number = 60) => {
     const unlockTime = Date.now() + minutes * 60 * 1000;
     setKillSwitchUntil(unlockTime);
+    setConfirmEarlyUnlock(false);
     localStorage.setItem('pivotfx_killswitch_until', unlockTime.toString());
   };
 
   const handleDeactivateEarly = () => {
-    if (confirm('Are you sure you have cooled down completely, breathed deeply, and are ready to follow the $2 rule?')) {
-      setKillSwitchUntil(null);
-      localStorage.removeItem('pivotfx_killswitch_until');
-    }
+    setKillSwitchUntil(null);
+    setConfirmEarlyUnlock(false);
+    localStorage.removeItem('pivotfx_killswitch_until');
   };
 
   // 10-Question Mindset Quiz State
@@ -268,12 +271,37 @@ export const PsychologyInteractiveTools: React.FC = () => {
                 Step away from TradingView. Drink a glass of water, go for a walk outside, and allow your prefrontal cortex to reset.
               </p>
 
-              <button
-                onClick={handleDeactivateEarly}
-                className="text-[11px] font-mono text-slate-500 hover:text-white underline pt-2"
-              >
-                Disengage Early (I have completely cooled down)
-              </button>
+              {confirmEarlyUnlock ? (
+                <div className="pt-2 space-y-2 border-t border-red-500/30">
+                  <p className="text-[11px] font-mono text-amber-200">
+                    Confirm you are calm and committed to strict $2 / 1% risk caps before unlocking:
+                  </p>
+                  <div className="flex items-center justify-center gap-2">
+                    <button
+                      type="button"
+                      onClick={handleDeactivateEarly}
+                      className="px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-500 text-white text-[11px] font-mono font-bold transition"
+                    >
+                      Confirm Unlock
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmEarlyUnlock(false)}
+                      className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-700 text-[11px] font-mono font-bold transition"
+                    >
+                      Keep Locked
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setConfirmEarlyUnlock(true)}
+                  className="text-[11px] font-mono text-slate-400 hover:text-white underline pt-2"
+                >
+                  Disengage Early (I have completely cooled down)
+                </button>
+              )}
             </div>
           ) : (
             <div className="space-y-3">

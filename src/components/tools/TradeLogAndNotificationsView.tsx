@@ -30,6 +30,7 @@ import {
   ClipboardList,
   Clock,
   Copy,
+  Download,
   History,
   Lock,
   Plus,
@@ -219,7 +220,6 @@ export const TradeLogAndNotificationsView: React.FC<TradeLogAndNotificationsView
     const loaded = globalLiveStream.loadMarketOrder({
       pair: sig.pair,
       direction: sig.direction,
-      lotSize: 0.01,
       timeframe: sig.timeframe,
       broker: sig.broker || activeBroker,
       autoTrailEnabled: true,
@@ -326,6 +326,76 @@ export const TradeLogAndNotificationsView: React.FC<TradeLogAndNotificationsView
     if (signalFilter === 'ALL') return true;
     return sig.status === signalFilter;
   });
+
+  const downloadCsv = (filename: string, headers: string[], rows: Array<Array<string | number>>) => {
+    const escapeCell = (val: string | number) => {
+      const str = String(val ?? '');
+      return /[",\n\r]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
+    };
+    const csvLines = [
+      headers.map(escapeCell).join(','),
+      ...rows.map((r) => r.map(escapeCell).join(','))
+    ];
+    const blob = new Blob([csvLines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
+  const handleExportSignalsCsv = () => {
+    if (filteredSuggestedSignals.length === 0) return;
+    const dateSlug = new Date().toISOString().slice(0, 10);
+    downloadCsv(
+      `pivotfx_suggested_signals_${dateSlug}.csv`,
+      ['Logged At (EAT)', 'Pair', 'Timeframe', 'Broker', 'Direction', 'Status', 'Confidence %', 'Entry', 'Stop Loss', 'SL Pips', 'TP2', 'TP Pips', 'Net Est (USD)', 'R:R', 'Order Verdict', 'Reason'],
+      filteredSuggestedSignals.map((s) => [
+        s.loggedAtEat,
+        s.pair,
+        s.timeframe,
+        s.broker.toUpperCase(),
+        s.direction,
+        s.status,
+        s.confidence,
+        s.entryPrice,
+        s.stopLoss,
+        s.slPips,
+        s.tp2,
+        s.tpPips,
+        s.netProfitUsd.toFixed(2),
+        s.riskReward,
+        s.orderVerdict,
+        s.reasonSummary
+      ])
+    );
+    flashBanner(`EXPORTED ${filteredSuggestedSignals.length} SUGGESTED SETUPS TO CSV`);
+  };
+
+  const handleExportOrderHistoryCsv = () => {
+    if (orderHistory.length === 0) return;
+    const dateSlug = new Date().toISOString().slice(0, 10);
+    downloadCsv(
+      `pivotfx_closed_orders_${dateSlug}.csv`,
+      ['Closed At (EAT)', 'Pair', 'Direction', 'Lot Size', 'Outcome', 'Entry', 'Close Price', 'Final SL', 'Realized Pips', 'Realized USD'],
+      orderHistory.map((h) => [
+        h.closedAtEat,
+        h.pair,
+        h.direction,
+        h.lotSize.toFixed(2),
+        h.outcome,
+        h.entryPrice,
+        h.closePrice,
+        h.finalStopLoss,
+        h.realizedPips,
+        h.realizedUsd.toFixed(2)
+      ])
+    );
+    flashBanner(`EXPORTED ${orderHistory.length} CLOSED ORDERS TO CSV`);
+  };
 
   return (
     <div className="space-y-6 font-mono tabular-nums">
@@ -1158,13 +1228,23 @@ export const TradeLogAndNotificationsView: React.FC<TradeLogAndNotificationsView
             ))}
 
             {suggestedSignals.length > 0 && (
-              <button
-                type="button"
-                onClick={() => globalLiveStream.clearSuggestedSignals()}
-                className="px-2.5 py-1.5 rounded-lg bg-slate-950 hover:bg-red-950 text-slate-400 hover:text-red-300 border border-slate-800 text-[11px] font-bold"
-              >
-                Clear Log
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={handleExportSignalsCsv}
+                  className="px-2.5 py-1.5 rounded-lg bg-slate-950 hover:bg-slate-800 text-[#D4AF37] border border-[#D4AF37]/40 text-[11px] font-bold inline-flex items-center gap-1 whitespace-nowrap"
+                >
+                  <Download className="w-3 h-3" />
+                  <span>Export CSV</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => globalLiveStream.clearSuggestedSignals()}
+                  className="px-2.5 py-1.5 rounded-lg bg-slate-950 hover:bg-red-950 text-slate-400 hover:text-red-300 border border-slate-800 text-[11px] font-bold whitespace-nowrap"
+                >
+                  Clear Log
+                </button>
+              </>
             )}
           </div>
         </div>
@@ -1327,13 +1407,23 @@ export const TradeLogAndNotificationsView: React.FC<TradeLogAndNotificationsView
               <History className="w-4 h-4 shrink-0" />
               <span>CLOSED BROKER ORDER HISTORY ({orderHistory.length} COMPLETED)</span>
             </div>
-            <button
-              type="button"
-              onClick={() => globalLiveStream.clearOrderHistory()}
-              className="text-[11px] text-slate-400 hover:text-white font-bold"
-            >
-              Clear History
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handleExportOrderHistoryCsv}
+                className="px-2.5 py-1 rounded-lg bg-slate-950 hover:bg-slate-800 text-[#D4AF37] border border-[#D4AF37]/40 text-[11px] font-bold inline-flex items-center gap-1 whitespace-nowrap"
+              >
+                <Download className="w-3 h-3" />
+                <span>Export CSV</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => globalLiveStream.clearOrderHistory()}
+                className="text-[11px] text-slate-400 hover:text-white font-bold whitespace-nowrap"
+              >
+                Clear History
+              </button>
+            </div>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">

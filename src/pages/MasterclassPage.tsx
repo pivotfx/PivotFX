@@ -66,6 +66,7 @@ export const MasterclassPage: React.FC<MasterclassPageProps> = ({ onNavigate, on
   // Quiz state: lessonId -> selected option index
   const [quizAnswers, setQuizAnswers] = useState<Record<string, number>>({});
   const [quizSubmitted, setQuizSubmitted] = useState<Record<string, boolean>>({});
+  const [quizError, setQuizError] = useState<string | null>(null);
 
   // Certificate Modal State
   const [showCertificate, setShowCertificate] = useState(false);
@@ -90,15 +91,17 @@ export const MasterclassPage: React.FC<MasterclassPageProps> = ({ onNavigate, on
   };
 
   const handleQuizAnswer = (lessonId: string, optIndex: number) => {
+    setQuizError(null);
     setQuizAnswers({ ...quizAnswers, [lessonId]: optIndex });
   };
 
   const handleSubmitQuiz = (lesson: MasterclassLesson) => {
     const selected = quizAnswers[lesson.id];
     if (selected === undefined) {
-      alert('Please select an option before submitting.');
+      setQuizError('Please select an answer option above before submitting.');
       return;
     }
+    setQuizError(null);
     setQuizSubmitted({ ...quizSubmitted, [lesson.id]: true });
     if (selected === lesson.quiz.correctIndex) {
       handleMarkComplete(lesson.id);
@@ -693,6 +696,12 @@ export const MasterclassPage: React.FC<MasterclassPageProps> = ({ onNavigate, on
                         );
                       })}
                     </div>
+
+                    {quizError && (
+                      <div className="p-2.5 rounded-xl bg-red-950/50 border border-red-500/45 text-xs text-red-300 font-mono font-bold">
+                        {quizError}
+                      </div>
+                    )}
 
                     {quizSubmitted[activeClass.id] && (
                       <div className="p-3.5 rounded-xl bg-slate-900 border border-slate-800 text-xs text-slate-300">

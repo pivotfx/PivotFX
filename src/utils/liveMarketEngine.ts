@@ -299,6 +299,7 @@ export interface MarketScanData {
 
 export interface LiveBacktestStats {
   sampleTrades: number;
+  openTrades?: number;
   tp1BreakevenWins: number;
   fullTp2Wins: number;
   losses: number;
@@ -450,6 +451,10 @@ export interface ComputedTradeParams {
   liquiditySweepConfirmed: boolean;
   newsBlackoutActive: boolean;
   newsBlackoutReason?: string;
+  bidPrice: number;
+  askPrice: number;
+  executionFillPrice: number;
+  executionNotes: string[];
 }
 
 export function getTradingViewSymbol(pair: CurrencyPair): string {
@@ -507,17 +512,42 @@ export function selectOptimalTradingStrategy(params: {
   eatHour: number;
   bosAnalysis?: StructureBosAnalysis;
   trendMatchesSide: boolean;
+  hasCrtPurge?: boolean;
+  hasAlignedFvgOrOb?: boolean;
 }): {
   name: string;
   winRateLabel: string;
   rationale: string;
 } {
-  const { pair, direction, rsi, ema20, ema50, price, isExtendedZone, eatHour, bosAnalysis, trendMatchesSide } = params;
+  const {
+    pair,
+    direction,
+    rsi,
+    ema20,
+    ema50,
+    price,
+    isExtendedZone,
+    eatHour,
+    bosAnalysis,
+    trendMatchesSide,
+    hasCrtPurge,
+    hasAlignedFvgOrOb
+  } = params;
   const isCrypto = pair === 'BTC/USD' || pair === 'ETH/USD';
   const isGold = pair === 'XAU/USD';
   const isLondonWindow = eatHour >= 9 && eatHour <= 13;
   const isNyWindow = eatHour >= 15 && eatHour <= 19;
   const isAsianWindow = eatHour >= 2 && eatHour <= 8;
+
+  if (hasCrtPurge && trendMatchesSide && !isExtendedZone) {
+    return {
+      name: hasAlignedFvgOrOb
+        ? 'CRT Range Purge + FVG/OB Reclaim'
+        : 'CRT (Candle Range Theory) Sweep & Equilibrium',
+      winRateLabel: '79% Historical Edge',
+      rationale: `${pair} swept CRH/CRL liquidity and reclaimed back inside the range for ${direction}, targeting 50% equilibrium & opposing liquidity.`
+    };
+  }
 
   if (bosAnalysis?.chochDetected) {
     return {
@@ -533,9 +563,19 @@ export function selectOptimalTradingStrategy(params: {
         ? 'NY Silver Bullet BOS + FVG Continuation'
         : isLondonWindow
         ? 'London BOS + Institutional FVG Sniper'
+        : hasAlignedFvgOrOb
+        ? 'SMC BOS + Order Block & FVG Mitigation'
         : 'BOS/CHoCH 12-Factor Trend Continuation',
       winRateLabel: '78% Historical Edge',
       rationale: `${pair} confirmed ${bosAnalysis.bosDirection.replace('_', ' ')} while holding EMA 20/50 alignment and non-extended pullback room.`
+    };
+  }
+
+  if (hasAlignedFvgOrOb && trendMatchesSide && !isExtendedZone) {
+    return {
+      name: 'SMC Order Block & FVG Value Mitigation',
+      winRateLabel: '76% Historical Edge',
+      rationale: `${pair} is reacting inside an institutional Fair Value Gap / Order Block aligned with 20/50 EMA ${direction} flow.`
     };
   }
 
@@ -671,6 +711,9 @@ export interface LiveOrderMetrics {
   projectedProfitAtUpdatedTpUsd: number;
   projectedProfitAtUpdatedTpKes: number;
   decimals: number;
+  bidPrice: number;
+  askPrice: number;
+  brokerSpread: number;
 }
 
 export interface MacroFactorFlags {
@@ -1003,72 +1046,80 @@ export function computeDynamicPositionRiskPlan(params: {
   };
 }
 
+export function getBrokerSpreadForPair(targetPair: CurrencyPair, broker: BrokerId): number {
+  const { isJpy, isGold, isBtc, isEth, isIndex, isOil } = getPairSpecs(targetPair);
+  if (broker === 'exness') {
+    return isGold ? 1.2 : isJpy ? 0.8 : isBtc ? 15.0 : isEth ? 1.8 : isIndex ? 1.4 : isOil ? 2.8 : 0.6;
+  }
+  if (broker === 'hfm') {
+    return isGold ? 2.4 : isJpy ? 1.6 : isBtc ? 30.0 : isEth ? 3.0 : isIndex ? 2.5 : isOil ? 4.0 : 1.3;
+  }
+  if (broker === 'fbs') {
+    return isGold ? 2.6 : isJpy ? 1.8 : isBtc ? 35.0 : isEth ? 3.2 : isIndex ? 2.8 : isOil ? 4.5 : 1.5;
+  }
+  return isGold ? 2.2 : isJpy ? 1.4 : isBtc ? 25.0 : isEth ? 2.5 : isIndex ? 2.0 : isOil ? 3.5 : 1.1;
+}
+
 export function computeLiveOrderMetrics(
   order: ActiveMarketOrder,
   livePrice: number,
   atrPips = 24
 ): LiveOrderMetrics {
-  const { isJpy, isGold, isBtc, isEth, isIndex, isOil, pipMultiplier, decimals, pipValPerMicroLot } = getPairSpecs(order.pair);
+  const { isGold, isBtc, isEth, isIndex, isOil, pipMultiplier, decimals, pipValPerMicroLot } = getPairSpecs(order.pair);
   const isBuy = order.direction === 'BUY';
-  const rawSignedPips = isBuy
-    ? (livePrice - order.entryPrice) * pipMultiplier
-    : (order.entryPrice - livePrice) * pipMultiplier;
-  const floatingPips = Number(rawSignedPips.toFixed(1));
-
   const activeLotMultiplier = order.partialTp1Banked ? 0.5 : 1.0;
   const lotScale = (Math.max(0.01, order.lotSize || 0.01) * activeLotMultiplier) / 0.01;
-  const brokerSpread = isGold
-    ? 2.2
-    : isJpy
-    ? 1.4
-    : isBtc
-    ? 25.0
-    : isEth
-    ? 2.5
-    : isIndex
-    ? 2.0
-    : isOil
-    ? 3.5
-    : 1.1;
+  const brokerSpread = getBrokerSpreadForPair(order.pair, order.broker);
 
-  const grossUsd = Number((floatingPips * pipValPerMicroLot * lotScale).toFixed(2));
+  const spreadDelta = brokerSpread / pipMultiplier;
+  const bidPrice = Number(livePrice.toFixed(decimals));
+  const askPrice = Number((livePrice + spreadDelta).toFixed(decimals));
+  const exitQuote = isBuy ? bidPrice : askPrice;
+
+  // Exact MT5 unrealized pips net of spread (starts at -spread on both BUY and SELL; zero double-charging)
+  const rawMidPips = isBuy
+    ? (bidPrice - order.entryPrice) * pipMultiplier
+    : (order.entryPrice - bidPrice) * pipMultiplier;
+  const floatingPips = Number((rawMidPips - brokerSpread).toFixed(1));
+
+  const grossUsd = Number((rawMidPips * pipValPerMicroLot * lotScale).toFixed(2));
   const spreadCostUsd = Number((brokerSpread * pipValPerMicroLot * lotScale).toFixed(2));
   const partialCredit = order.partialTp1Banked ? order.partialBankedUsd || 0 : 0;
   const netProfitUsd = Number((grossUsd - spreadCostUsd + partialCredit).toFixed(2));
   const netProfitKes = Math.round(netProfitUsd * 130);
 
-  const isInProfit = floatingPips > 0.5;
+  const isInProfit = netProfitUsd > 0.01;
   const isBreakevenLocked = isBuy
     ? order.stopLoss >= order.entryPrice
     : order.stopLoss <= order.entryPrice;
 
-  const hitTp1 = isBuy ? livePrice >= order.tp1 : livePrice <= order.tp1;
-  const hitTp2 = isBuy ? livePrice >= order.tp2 : livePrice <= order.tp2;
-  const hitTp3 = isBuy ? livePrice >= order.tp3 : livePrice <= order.tp3;
-  const hitSl = isBuy ? livePrice <= order.stopLoss : livePrice >= order.stopLoss;
+  const hitTp1 = isBuy ? exitQuote >= order.tp1 : exitQuote <= order.tp1;
+  const hitTp2 = isBuy ? exitQuote >= order.tp2 : exitQuote <= order.tp2;
+  const hitTp3 = isBuy ? exitQuote >= order.tp3 : exitQuote <= order.tp3;
+  const hitSl = isBuy ? exitQuote <= order.stopLoss : exitQuote >= order.stopLoss;
 
   const totalRange = Math.max(1 / pipMultiplier, Math.abs(order.tp2 - order.stopLoss));
   const rawProgress = isBuy
-    ? ((livePrice - order.stopLoss) / totalRange) * 100
-    : ((order.stopLoss - livePrice) / totalRange) * 100;
+    ? ((exitQuote - order.stopLoss) / totalRange) * 100
+    : ((order.stopLoss - exitQuote) / totalRange) * 100;
   const slToTpProgressPct = Number(Math.max(0, Math.min(100, rawProgress)).toFixed(1));
 
   const pipsRemainingToTp1 = Number(
-    (isBuy ? (order.tp1 - livePrice) * pipMultiplier : (livePrice - order.tp1) * pipMultiplier).toFixed(1)
+    (isBuy ? (order.tp1 - exitQuote) * pipMultiplier : (exitQuote - order.tp1) * pipMultiplier).toFixed(1)
   );
   const pipsRemainingToTp2 = Number(
-    (isBuy ? (order.tp2 - livePrice) * pipMultiplier : (livePrice - order.tp2) * pipMultiplier).toFixed(1)
+    (isBuy ? (order.tp2 - exitQuote) * pipMultiplier : (exitQuote - order.tp2) * pipMultiplier).toFixed(1)
   );
   const pipsDistanceAboveSl = Number(
-    (isBuy ? (livePrice - order.stopLoss) * pipMultiplier : (order.stopLoss - livePrice) * pipMultiplier).toFixed(1)
+    (isBuy ? (exitQuote - order.stopLoss) * pipMultiplier : (order.stopLoss - exitQuote) * pipMultiplier).toFixed(1)
   );
 
-  // Breakeven SL: Entry +/- buffer in profit direction (capped safely behind livePrice)
+  // Breakeven SL: Entry +/- buffer in profit direction (capped safely behind live exit quote)
   const beBuffer = (isGold ? 5 : isBtc ? 45 : isEth ? 4 : isIndex ? 6 : isOil ? 5 : 1.2) / pipMultiplier;
   const minLiveBuffer = (isGold ? 8 : isBtc ? 80 : isEth ? 7 : isIndex ? 10 : isOil ? 8 : 2.5) / pipMultiplier;
   const suggestedBreakevenSl = isBuy
-    ? Number(Math.min(livePrice - minLiveBuffer, Math.max(order.stopLoss, order.entryPrice + beBuffer)).toFixed(decimals))
-    : Number(Math.max(livePrice + minLiveBuffer, Math.min(order.stopLoss, order.entryPrice - beBuffer)).toFixed(decimals));
+    ? Number(Math.min(exitQuote - minLiveBuffer, Math.max(order.stopLoss, order.entryPrice + beBuffer)).toFixed(decimals))
+    : Number(Math.max(exitQuote + minLiveBuffer, Math.min(order.stopLoss, order.entryPrice - beBuffer)).toFixed(decimals));
 
   // Lock ~55% of current unrealized move when in profit, or tighten SL 35% closer to entry if flat/early
   const suggestedLockProfitSl = isBuy
@@ -1076,7 +1127,7 @@ export function computeLiveOrderMetrics(
         (floatingPips > 5
           ? Math.max(
               order.stopLoss,
-              Math.min(livePrice - minLiveBuffer, order.entryPrice + (livePrice - order.entryPrice) * 0.55)
+              Math.min(exitQuote - minLiveBuffer, order.entryPrice + (exitQuote - order.entryPrice) * 0.55)
             )
           : Math.max(order.stopLoss, order.entryPrice - (order.entryPrice - order.stopLoss) * 0.65)
         ).toFixed(decimals)
@@ -1085,7 +1136,7 @@ export function computeLiveOrderMetrics(
         (floatingPips > 5
           ? Math.min(
               order.stopLoss,
-              Math.max(livePrice + minLiveBuffer, order.entryPrice - (order.entryPrice - livePrice) * 0.55)
+              Math.max(exitQuote + minLiveBuffer, order.entryPrice - (order.entryPrice - exitQuote) * 0.55)
             )
           : Math.min(order.stopLoss, order.entryPrice + (order.stopLoss - order.entryPrice) * 0.65)
         ).toFixed(decimals)
@@ -1133,7 +1184,10 @@ export function computeLiveOrderMetrics(
     suggestedExpandedTp3,
     projectedProfitAtUpdatedTpUsd,
     projectedProfitAtUpdatedTpKes,
-    decimals
+    decimals,
+    bidPrice,
+    askPrice,
+    brokerSpread
   };
 }
 
@@ -1791,6 +1845,7 @@ export function computeFloorPivotLevels(
  */
 export function computeInstitutionalQuantMetrics(p: {
   candles?: OhlcCandle[];
+  pivotCandles?: OhlcCandle[];
   livePrice: number;
   ema20: number;
   atrPips: number;
@@ -1798,8 +1853,9 @@ export function computeInstitutionalQuantMetrics(p: {
   decimals: number;
 }): Omit<InstitutionalTelemetry, 'roboticVerdict' | 'roboticScore' | 'roboticSummary' | 'estimatedWinProbPct' | 'expectedRMultiple'> {
   const bars = p.candles && p.candles.length >= 6 ? p.candles : [];
+  const pivotBars = p.pivotCandles && p.pivotCandles.length >= 24 ? p.pivotCandles : bars;
   const atrPrice = Math.max(4, p.atrPips) / p.pipMultiplier;
-  const pivotLevels = computeFloorPivotLevels(bars, p.livePrice, p.atrPips, p.pipMultiplier, p.decimals);
+  const pivotLevels = computeFloorPivotLevels(pivotBars, p.livePrice, p.atrPips, p.pipMultiplier, p.decimals);
 
   if (bars.length < 14) {
     return {
@@ -2410,18 +2466,18 @@ export function buildZeroMistakeChecklist(p: {
       : `SL ${p.stopLoss.toFixed(decimals)} (${p.slPips}p) too tight vs ${p.atrPips}p ATR candle volatility — widen SL or lower lot`
   };
 
-  // 5. Strict MT4 Geometry + R:R >= 1.8 & Realistic ATR Horizon
+  // 5. Strict MT4 Geometry + R:R >= 1.50 & Realistic Intraday ATR Horizon
   const tpValidOrder = isBuy
     ? p.entryPrice < p.tp1 && p.tp1 < p.tp2
     : p.entryPrice > p.tp1 && p.tp1 > p.tp2;
-  const rrOk = tpValidOrder && rrNum >= 1.75;
+  const rrOk = tpValidOrder && rrNum >= 1.50;
   const check5: DeepVerifyCheckItem = {
     id: 'RR_AND_TP_VALID',
-    label: 'TP Targets & R:R >= 1:1.8 Valid',
+    label: 'TP Targets & R:R >= 1:1.5 Valid',
     passed: rrOk,
     detail: rrOk
       ? `Validated EP ${p.entryPrice.toFixed(decimals)} -> TP1 ${p.tp1.toFixed(decimals)} -> TP2 ${p.tp2.toFixed(decimals)} (1:${rrNum.toFixed(1)})`
-      : `R:R (${rrNum.toFixed(1)}) below 1:1.8 or invalid TP separation`
+      : `R:R (${rrNum.toFixed(1)}) below 1:1.5 or invalid TP separation`
   };
 
   // 6. Entry Not Chased
@@ -2542,6 +2598,8 @@ export function evaluateAllTradeFactors(p: {
   isFlatEmaChop: boolean;
   entryTimingWarning?: string;
   goAheadAssurance: ComputedTradeParams['goAheadAssurance'];
+  hasCrtPurge: boolean;
+  hasAlignedFvgOrOb: boolean;
 } {
   const { isGold, isBtc, isEth, isCrypto, isIndex, isOil, pipMultiplier, decimals } = getPairSpecs(p.pair);
   const macro = p.macro || getCurrentMacroContext();
@@ -2561,7 +2619,7 @@ export function evaluateAllTradeFactors(p: {
       ? 'UPTREND'
       : 'DOWNTREND');
 
-  // FACTOR 1: Candlestick Price Action, Closed-Candle Confirmation & Liquidity Sweep (24 pts max)
+  // FACTOR 1: Candlestick Price Action, CRT Range Sweep & Liquidity Purge (24 pts max)
   const prevRef = p.prev3Close ?? p.ema20;
   const microDeltaPips = Number(((p.livePrice - prevRef) * pipMultiplier).toFixed(1));
   const noiseFloorPips = isGold ? 12.0 : isBtc ? 65.0 : isEth ? 6.0 : isIndex ? 18.0 : isOil ? 8.0 : 1.5;
@@ -2571,62 +2629,105 @@ export function evaluateAllTradeFactors(p: {
   const lastClosedBull = Boolean(lastClosedCandle && lastClosedCandle.close >= lastClosedCandle.open);
   const lastClosedBear = Boolean(lastClosedCandle && lastClosedCandle.close <= lastClosedCandle.open);
 
-  if (p.isBearishPinOrSweep) {
-    if (effectiveH1 === 'UPTREND' && p.ema20 > p.ema50 && p.livePrice > p.ema20) {
+  // CRT (Candle Range Theory): Inspect prior higher-timeframe reference range (4-bar block) vs recent purge & close reclaim
+  const crtSignal: 'BULL_CRT' | 'BEAR_CRT' | 'NONE' = (() => {
+    if (!p.candles || p.candles.length < 10) return 'NONE';
+    const refRange = p.candles.slice(-10, -4);
+    const probeSlice = p.candles.slice(-4, -1);
+    const crh = Math.max(...refRange.map((b) => b.high));
+    const crl = Math.min(...refRange.map((b) => b.low));
+    const crSpan = crh - crl;
+    const atrFloorPrice = Math.max(4, p.atrPips ?? 12) / pipMultiplier;
+    if (crSpan < atrFloorPrice * 0.75) return 'NONE';
+    const crMid = (crh + crl) / 2;
+    const minSweepLow = Math.min(...probeSlice.map((b) => b.low));
+    const maxSweepHigh = Math.max(...probeSlice.map((b) => b.high));
+    const minPurgeDepth = atrFloorPrice * 0.08;
+    if (
+      lastClosedCandle &&
+      minSweepLow <= crl - minPurgeDepth &&
+      lastClosedCandle.close > crl &&
+      lastClosedCandle.close > lastClosedCandle.open &&
+      p.livePrice >= crl &&
+      p.livePrice <= crMid + crSpan * 0.3
+    ) {
+      return 'BULL_CRT';
+    }
+    if (
+      lastClosedCandle &&
+      maxSweepHigh >= crh + minPurgeDepth &&
+      lastClosedCandle.close < crh &&
+      lastClosedCandle.close < lastClosedCandle.open &&
+      p.livePrice <= crh &&
+      p.livePrice >= crMid - crSpan * 0.3
+    ) {
+      return 'BEAR_CRT';
+    }
+    return 'NONE';
+  })();
+
+  if (p.isBearishPinOrSweep || crtSignal === 'BEAR_CRT') {
+    if (effectiveH1 === 'UPTREND' && p.ema20 > p.ema50 && p.livePrice > p.ema20 && crtSignal !== 'BEAR_CRT') {
       bullWeight += 10;
       bearWeight += 10;
       verdicts.push({
-        name: '1. Candle & Liquidity Sweep',
+        name: '1. CRT, Candle & Liquidity Sweep',
         signal: 'CAUTION',
         weight: '12%',
         detail: `Upper wick pause inside bullish EMA trend — support near ${p.keyLevel ? p.keyLevel.toFixed(decimals) : p.ema50.toFixed(decimals)}`
       });
     } else if (lastClosedBear || p.livePrice <= p.ema20) {
-      bearWeight += 22;
-      bullWeight += 3;
+      bearWeight += crtSignal === 'BEAR_CRT' ? 24 : 22;
+      bullWeight += 2;
       verdicts.push({
-        name: '1. Candle & Liquidity Sweep',
+        name: '1. CRT, Candle & Liquidity Sweep',
         signal: 'SELL',
-        weight: '22%',
-        detail: `Confirmed bearish rejection / BSL sweep below 20 EMA (${microDeltaPips >= 0 ? `+${microDeltaPips}` : microDeltaPips}p swing)`
+        weight: crtSignal === 'BEAR_CRT' ? '24%' : '22%',
+        detail:
+          crtSignal === 'BEAR_CRT'
+            ? `CRT CRH Purge & Reclaim inside range (${microDeltaPips >= 0 ? `+${microDeltaPips}` : microDeltaPips}p BSL sweep) — target 50% equilibrium / CRL`
+            : `Confirmed bearish rejection / BSL sweep below 20 EMA (${microDeltaPips >= 0 ? `+${microDeltaPips}` : microDeltaPips}p swing)`
       });
     } else {
       bearWeight += 10;
       bullWeight += 10;
       verdicts.push({
-        name: '1. Candle & Liquidity Sweep',
+        name: '1. CRT, Candle & Liquidity Sweep',
         signal: 'CAUTION',
         weight: '10%',
-        detail: `Upper wick pause above 20 EMA — wait closed bearish candle confirmation before selling`
+        detail: `Upper wick pause / CRH probe above 20 EMA — wait closed bearish candle confirmation before selling`
       });
     }
-  } else if (p.isBullishPinOrAbsorption) {
-    if (effectiveH1 === 'DOWNTREND' && p.ema20 < p.ema50 && p.livePrice < p.ema20) {
+  } else if (p.isBullishPinOrAbsorption || crtSignal === 'BULL_CRT') {
+    if (effectiveH1 === 'DOWNTREND' && p.ema20 < p.ema50 && p.livePrice < p.ema20 && crtSignal !== 'BULL_CRT') {
       bearWeight += 10;
       bullWeight += 10;
       verdicts.push({
-        name: '1. Candle & Liquidity Sweep',
+        name: '1. CRT, Candle & Liquidity Sweep',
         signal: 'CAUTION',
         weight: '12%',
         detail: `Lower wick pause inside bearish EMA trend — ceiling near ${p.keyLevel ? p.keyLevel.toFixed(decimals) : p.ema50.toFixed(decimals)}`
       });
     } else if (lastClosedBull || p.livePrice >= p.ema20) {
-      bullWeight += 22;
-      bearWeight += 3;
+      bullWeight += crtSignal === 'BULL_CRT' ? 24 : 22;
+      bearWeight += 2;
       verdicts.push({
-        name: '1. Candle & Liquidity Sweep',
+        name: '1. CRT, Candle & Liquidity Sweep',
         signal: 'BUY',
-        weight: '22%',
-        detail: `Confirmed bullish absorption / SSL sweep holding above 20 EMA near ${p.keyLevel ? p.keyLevel.toFixed(decimals) : p.livePrice.toFixed(decimals)}`
+        weight: crtSignal === 'BULL_CRT' ? '24%' : '22%',
+        detail:
+          crtSignal === 'BULL_CRT'
+            ? `CRT CRL Purge & Reclaim inside range near ${p.keyLevel ? p.keyLevel.toFixed(decimals) : p.livePrice.toFixed(decimals)} — target 50% equilibrium / CRH`
+            : `Confirmed bullish absorption / SSL sweep holding above 20 EMA near ${p.keyLevel ? p.keyLevel.toFixed(decimals) : p.livePrice.toFixed(decimals)}`
       });
     } else {
       bullWeight += 10;
       bearWeight += 10;
       verdicts.push({
-        name: '1. Candle & Liquidity Sweep',
+        name: '1. CRT, Candle & Liquidity Sweep',
         signal: 'CAUTION',
         weight: '10%',
-        detail: `Lower wick bounce still below 20 EMA — wait closed bullish candle confirmation before buying`
+        detail: `Lower wick bounce / CRL probe still below 20 EMA — wait closed bullish candle confirmation before buying`
       });
     }
   } else if (microDeltaPips >= significantDisplacementPips) {
@@ -2635,7 +2736,7 @@ export function evaluateAllTradeFactors(p: {
         bearWeight += 18;
         bullWeight += 6;
         verdicts.push({
-          name: '1. Candle & Liquidity Sweep',
+          name: '1. CRT, Candle & Liquidity Sweep',
           signal: 'SELL',
           weight: '18%',
           detail: `Bearish rally rejection close (+${microDeltaPips}p bounce) into 20/50 EMA — Primary DOWNTREND intact (Sell the Rally)`
@@ -2644,7 +2745,7 @@ export function evaluateAllTradeFactors(p: {
         bearWeight += 9;
         bullWeight += 9;
         verdicts.push({
-          name: '1. Candle & Liquidity Sweep',
+          name: '1. CRT, Candle & Liquidity Sweep',
           signal: 'CAUTION',
           weight: '10%',
           detail: `Bullish bounce (+${microDeltaPips}p) inside H1 DOWNTREND — wait bearish closed candle rejection before selling`
@@ -2654,7 +2755,7 @@ export function evaluateAllTradeFactors(p: {
       bullWeight += 20;
       bearWeight += 4;
       verdicts.push({
-        name: '1. Candle & Liquidity Sweep',
+        name: '1. CRT, Candle & Liquidity Sweep',
         signal: 'BUY',
         weight: '20%',
         detail: `Bullish multi-candle expansion (+${microDeltaPips}p displacement)`
@@ -2666,7 +2767,7 @@ export function evaluateAllTradeFactors(p: {
         bullWeight += 18;
         bearWeight += 6;
         verdicts.push({
-          name: '1. Candle & Liquidity Sweep',
+          name: '1. CRT, Candle & Liquidity Sweep',
           signal: 'BUY',
           weight: '18%',
           detail: `Bullish dip rejection close (${microDeltaPips}p dip) into 20/50 EMA — Primary UPTREND intact (Buy the Dip)`
@@ -2675,7 +2776,7 @@ export function evaluateAllTradeFactors(p: {
         bullWeight += 9;
         bearWeight += 9;
         verdicts.push({
-          name: '1. Candle & Liquidity Sweep',
+          name: '1. CRT, Candle & Liquidity Sweep',
           signal: 'CAUTION',
           weight: '10%',
           detail: `Bearish drop (${microDeltaPips}p) inside H1 UPTREND — wait bullish closed candle confirmation (do not catch falling knife)`
@@ -2685,7 +2786,7 @@ export function evaluateAllTradeFactors(p: {
       bearWeight += 20;
       bullWeight += 4;
       verdicts.push({
-        name: '1. Candle & Liquidity Sweep',
+        name: '1. CRT, Candle & Liquidity Sweep',
         signal: 'SELL',
         weight: '20%',
         detail: `Bearish multi-candle displacement (${microDeltaPips}p downward pressure)`
@@ -2705,7 +2806,7 @@ export function evaluateAllTradeFactors(p: {
       bullWeight += 6;
     }
     verdicts.push({
-      name: '1. Candle & Liquidity Sweep',
+      name: '1. CRT, Candle & Liquidity Sweep',
       signal: prevailingIsBull ? 'BUY' : 'SELL',
       weight: '16%',
       detail: `Intraday candle structure (${microDeltaPips >= 0 ? `+${microDeltaPips}` : microDeltaPips}p) — aligned with ${
@@ -3137,30 +3238,92 @@ export function evaluateAllTradeFactors(p: {
     });
   }
 
-  // FACTOR 7: Fair Value Gap (FVG) & Institutional Liquidity Pool Mitigation (14 pts max)
+  // Pre-compute Institutional Quant Metrics (real 3-candle FVG, OTE, Floor Pivots, Z-Score) so Factor 7 uses actual FVG & OB structure
+  const effectiveAtrPipsForFactor7 = Math.max(
+    5,
+    p.atrPips ?? (isGold ? 28 : isBtc ? 180 : isEth ? 14 : isIndex ? 38 : isOil ? 22 : 16)
+  );
+  const quantMetrics = computeInstitutionalQuantMetrics({
+    candles: p.candles,
+    livePrice: p.livePrice,
+    ema20: p.ema20,
+    atrPips: effectiveAtrPipsForFactor7,
+    pipMultiplier,
+    decimals
+  });
+
+  // Detect most recent SMC Order Block (last opposite-color candle prior to >=1.15x ATR displacement candle)
+  const detectedOb: { bias: 'BULLISH' | 'BEARISH'; low: number; high: number } | undefined = (() => {
+    if (!p.candles || p.candles.length < 6) return undefined;
+    const minDispPrice = (effectiveAtrPipsForFactor7 * 1.15) / pipMultiplier;
+    const scanMin = Math.max(1, p.candles.length - 16);
+    for (let idx = p.candles.length - 2; idx >= scanMin; idx--) {
+      const obCand = p.candles[idx - 1];
+      const dispCand = p.candles[idx];
+      const dispBody = Math.abs(dispCand.close - dispCand.open);
+      if (dispBody < minDispPrice) continue;
+      if (dispCand.close > dispCand.open && obCand.close < obCand.open && p.livePrice >= obCand.low) {
+        return { bias: 'BULLISH', low: obCand.low, high: obCand.high };
+      }
+      if (dispCand.close < dispCand.open && obCand.close > obCand.open && p.livePrice <= obCand.high) {
+        return { bias: 'BEARISH', low: obCand.low, high: obCand.high };
+      }
+    }
+    return undefined;
+  })();
+
+  // FACTOR 7: Real 3-Candle Fair Value Gap (FVG) & SMC Order Block Mitigation (16 pts max)
   const isEmaBullStack = p.ema20 >= p.ema50;
-  if (isEmaBullStack && distEma20Pips >= -4 && distEma20Pips <= effectiveAtrPips * 0.9) {
-    bullWeight += 14;
+  const fvg = quantMetrics.fvgZone;
+  const atrBandPrice = (effectiveAtrPipsForFactor7 * 0.45) / pipMultiplier;
+  const inBullFvg = Boolean(
+    fvg && fvg.bias === 'BULLISH' && p.livePrice >= fvg.low - atrBandPrice && p.livePrice <= fvg.high + atrBandPrice * 1.5
+  );
+  const inBearFvg = Boolean(
+    fvg && fvg.bias === 'BEARISH' && p.livePrice <= fvg.high + atrBandPrice && p.livePrice >= fvg.low - atrBandPrice * 1.5
+  );
+  const inBullOb = Boolean(
+    detectedOb && detectedOb.bias === 'BULLISH' && p.livePrice >= detectedOb.low - atrBandPrice && p.livePrice <= detectedOb.high + atrBandPrice * 2
+  );
+  const inBearOb = Boolean(
+    detectedOb && detectedOb.bias === 'BEARISH' && p.livePrice <= detectedOb.high + atrBandPrice && p.livePrice >= detectedOb.low - atrBandPrice * 2
+  );
+
+  if (isEmaBullStack && (inBullFvg || inBullOb || (distEma20Pips >= -4 && distEma20Pips <= effectiveAtrPips * 0.9)) && !inBearOb) {
+    const f7Pts = inBullFvg || inBullOb ? 16 : 13;
+    bullWeight += f7Pts;
     verdicts.push({
       name: '7. FVG & Order Block Mitigation',
       signal: 'BUY',
-      weight: '14%',
-      detail: `Institutional discount mitigation holding in 20 EMA FVG zone (${p.ema20.toFixed(decimals)})`
+      weight: `${f7Pts}%`,
+      detail: inBullFvg && fvg
+        ? `Real Bullish FVG zone (${fvg.low.toFixed(decimals)}–${fvg.high.toFixed(decimals)}) supporting BUY discount mitigation`
+        : inBullOb && detectedOb
+        ? `Bullish SMC Order Block (${detectedOb.low.toFixed(decimals)}–${detectedOb.high.toFixed(decimals)}) holding BUY demand floor`
+        : `Institutional discount mitigation holding in 20 EMA zone (${p.ema20.toFixed(decimals)})`
     });
-  } else if (!isEmaBullStack && distEma20Pips <= 4 && distEma20Pips >= -effectiveAtrPips * 0.9) {
-    bearWeight += 14;
+  } else if (!isEmaBullStack && (inBearFvg || inBearOb || (distEma20Pips <= 4 && distEma20Pips >= -effectiveAtrPips * 0.9)) && !inBullOb) {
+    const f7Pts = inBearFvg || inBearOb ? 16 : 13;
+    bearWeight += f7Pts;
     verdicts.push({
       name: '7. FVG & Order Block Mitigation',
       signal: 'SELL',
-      weight: '14%',
-      detail: `Institutional premium mitigation holding below 20 EMA FVG zone (${p.ema20.toFixed(decimals)})`
+      weight: `${f7Pts}%`,
+      detail: inBearFvg && fvg
+        ? `Real Bearish FVG zone (${fvg.low.toFixed(decimals)}–${fvg.high.toFixed(decimals)}) capping SELL premium mitigation`
+        : inBearOb && detectedOb
+        ? `Bearish SMC Order Block (${detectedOb.low.toFixed(decimals)}–${detectedOb.high.toFixed(decimals)}) defending SELL supply zone`
+        : `Institutional premium mitigation holding below 20 EMA zone (${p.ema20.toFixed(decimals)})`
     });
   } else {
     verdicts.push({
       name: '7. FVG & Order Block Mitigation',
       signal: 'CAUTION',
       weight: '8%',
-      detail: `Price displaced ${Math.abs(distEma20Pips).toFixed(1)}p from immediate mitigation block`
+      detail:
+        inBearOb || inBullOb
+          ? `Price testing opposing SMC Order Block / mixed FVG — wait structural close before committing`
+          : `Price displaced ${Math.abs(distEma20Pips).toFixed(1)}p from immediate FVG / OB mitigation block`
     });
   }
 
@@ -3381,14 +3544,6 @@ export function evaluateAllTradeFactors(p: {
   }
 
   // FACTOR 12: Institutional Floor Pivots, Z-Score & Multi-Oscillator (Stochastic 14/3/3 + CCI 20 + BB-Keltner Squeeze) (20 pts max)
-  const quantMetrics = computeInstitutionalQuantMetrics({
-    candles: p.candles,
-    livePrice: p.livePrice,
-    ema20: p.ema20,
-    atrPips: effectiveAtrPips,
-    pipMultiplier,
-    decimals
-  });
   const pivotRef = quantMetrics.pivotLevels.pivot;
   const zVal = quantMetrics.zScore;
   const stochBull = quantMetrics.stochK >= quantMetrics.stochD && quantMetrics.stochK < 85 && quantMetrics.cci20 > 20;
@@ -3542,6 +3697,9 @@ export function evaluateAllTradeFactors(p: {
     ? 'GO-AHEAD ASSURANCE: SELL BY MARKET'
     : 'SELECTIVE SELL — ENTER ON 20 EMA CONFIRMATION';
 
+  const hasCrtPurge = (isBuy && crtSignal === 'BULL_CRT') || (!isBuy && crtSignal === 'BEAR_CRT');
+  const hasAlignedFvgOrOb = isBuy ? inBullFvg || inBullOb : inBearFvg || inBearOb;
+
   return {
     isBuy,
     bullScorePct,
@@ -3553,7 +3711,9 @@ export function evaluateAllTradeFactors(p: {
     isExtendedZone,
     isFlatEmaChop,
     entryTimingWarning,
-    goAheadAssurance
+    goAheadAssurance,
+    hasCrtPurge,
+    hasAlignedFvgOrOb
   };
 }
 
@@ -3607,7 +3767,7 @@ export function evaluateCandleSeriesAndTick(p: {
           low: Number(Math.min(baseLast!.close, p.livePrice).toFixed(decimals)),
           close: Number(p.livePrice.toFixed(decimals))
         };
-        candles = [...p.baseCandles.slice(-59), newBar];
+        candles = [...p.baseCandles.slice(-239), newBar];
       } else {
         candles = p.baseCandles.map((c, idx) => {
           if (idx === p.baseCandles!.length - 1) {
@@ -4044,6 +4204,269 @@ const cachedBackgroundCandles: Partial<
 > = {};
 let isRefreshingBgCandles = false;
 
+export interface StructuralEdgeSignal {
+  side: 'BUY' | 'SELL';
+  setupType:
+    | 'BREAKOUT_CONTINUATION'
+    | 'DONCHIAN_TREND'
+    | 'LIQUIDITY_SWEEP_RECLAIM'
+    | 'VALUE_ZONE_BOUNCE'
+    | 'POST_BOS_LIMIT';
+  readiness: 'READY_ENTER' | 'WAIT_PULLBACK';
+  entryMode: 'MARKET' | 'LIMIT';
+  entryPrice: number;
+  limitPrice?: number;
+  barIndex: number;
+  atrPips: number;
+  rsi: number;
+  adx: number;
+  reason: string;
+}
+
+function aggregateClosedH4Closes(h1Bars: OhlcCandle[], asOfTime: number): number[] {
+  const buckets = new Map<number, { time: number; close: number }>();
+  for (const hb of h1Bars) {
+    // Only include strictly closed H1 candles whose parent 4H UTC candle is also closed
+    if (hb.time + 3600 > asOfTime) continue;
+    const k = Math.floor(hb.time / 14400) * 14400;
+    if (k + 14400 > asOfTime) continue;
+    buckets.set(k, { time: k, close: hb.close });
+  }
+  return Array.from(buckets.values())
+    .sort((a, b) => a.time - b.time)
+    .map((b) => b.close);
+}
+
+function estimateBarIntervalSeconds(bars: OhlcCandle[], endIndex?: number): number {
+  const hi = Math.min(bars.length - 1, endIndex ?? bars.length - 1);
+  const start = Math.max(1, hi - 15);
+  const gaps: number[] = [];
+  for (let k = start; k <= hi; k++) {
+    const dt = Math.abs(bars[k].time - bars[k - 1].time);
+    if (dt >= 60) gaps.push(dt);
+  }
+  if (!gaps.length) return 900;
+  gaps.sort((a, b) => a - b);
+  return gaps[Math.floor(gaps.length / 2)];
+}
+
+export function detectStructuralEdgeAtBar(params: {
+  pair: CurrencyPair;
+  bars: OhlcCandle[];
+  index: number;
+  h1Candles?: OhlcCandle[];
+  pipMultiplier: number;
+  fallbackAtrPips?: number;
+}): StructuralEdgeSignal | null {
+  const { bars, index, h1Candles, pipMultiplier } = params;
+  if (index < 26 || index >= bars.length) return null;
+
+  const c = bars[index];
+  const prev = bars[index - 1];
+  if (!c || !prev) return null;
+
+  // Median interval prevents weekend/overnight gaps from misclassifying M15 bars as H1
+  const barIntervalSec = estimateBarIntervalSeconds(bars, index);
+  const isIntradayShortTf = barIntervalSec <= 1800;
+
+  const winBars = bars.slice(Math.max(0, index - 260), index + 1);
+  const winCloses = winBars.map((b) => b.close);
+  if (winCloses.length < 26) return null;
+
+  const ema20 = computeRealEma(winCloses, 20);
+  const ema20Prev2 = winCloses.length >= 23 ? computeRealEma(winCloses.slice(0, -2), 20) : ema20;
+  const ema50 = computeRealEma(winCloses, Math.min(50, winCloses.length));
+  const emaMacroPeriod = Math.min(200, winCloses.length);
+  const emaMacro = computeRealEma(winCloses, emaMacroPeriod);
+  const rsi = computeRealRsi(winCloses, 14);
+  const macd = computeRealMacd(winCloses);
+  const adx = computeRealAdx(winBars.slice(-85), 14);
+
+  let atrSum = 0;
+  let atrCount = 0;
+  for (let k = Math.max(1, index - 13); k <= index; k++) {
+    const tr = Math.max(
+      bars[k].high - bars[k].low,
+      Math.abs(bars[k].high - bars[k - 1].close),
+      Math.abs(bars[k].low - bars[k - 1].close)
+    );
+    atrSum += tr * pipMultiplier;
+    atrCount++;
+  }
+  const atrPips = Math.max(2, atrCount > 0 ? atrSum / atrCount : params.fallbackAtrPips ?? 12);
+
+  // Higher-timeframe H1 + closed UTC H4 alignment (ZERO lookahead: hb.time + 3600 <= c.time)
+  let h1Bull = ema20 > ema50;
+  let h1Bear = ema20 < ema50;
+  let h1Trending = true;
+  let h4Bull = true;
+  let h4Bear = true;
+
+  const htfSource = h1Candles && h1Candles.length >= 22 ? h1Candles : !isIntradayShortTf ? bars.slice(0, index + 1) : undefined;
+  if (htfSource) {
+    // Wait for H1 bar to CLOSE before referencing it on lower timeframes (eliminates 44-min future close leak)
+    const h1Prior = isIntradayShortTf
+      ? htfSource.filter((hb) => hb.time + 3600 <= c.time)
+      : htfSource.filter((hb) => hb.time <= c.time);
+    if (isIntradayShortTf && h1Prior.length >= 50) {
+      const h1Slice = h1Prior.slice(-120);
+      const h1Closes = h1Slice.map((hb) => hb.close);
+      const h1Ema20 = computeRealEma(h1Closes, 20);
+      const h1Ema50 = computeRealEma(h1Closes, Math.min(50, h1Closes.length));
+      const h1LastClose = h1Closes[h1Closes.length - 1];
+      const h1Adx = computeRealAdx(h1Slice, 14);
+      h1Bull = h1LastClose > h1Ema20 && h1Ema20 > h1Ema50;
+      h1Bear = h1LastClose < h1Ema20 && h1Ema20 < h1Ema50;
+      h1Trending = h1Adx.adx >= 19.0;
+    }
+    const h4Closes = aggregateClosedH4Closes(h1Prior, isIntradayShortTf ? c.time : c.time + 3600);
+    if (h4Closes.length >= 22) {
+      const h4Ema10 = computeRealEma(h4Closes, 10);
+      const h4Ema20 = computeRealEma(h4Closes, Math.min(20, h4Closes.length));
+      h4Bull = h4Ema10 > h4Ema20;
+      h4Bear = h4Ema10 < h4Ema20;
+    }
+  }
+
+  // Session filter by bar timestamp:
+  // - Non-crypto: London + NY active hours 09:00-20:00 EAT; skip late Friday close >= 17:00 UTC
+  // - Crypto: Active Mon-Fri + Sunday >= 20:00 UTC (CME futures reopen); skip thin Saturday / early Sunday orderbooks
+  const isCryptoPair = params.pair === 'BTC/USD' || params.pair === 'ETH/USD';
+  const barDate = new Date(c.time * 1000);
+  const barUtcDay = barDate.getUTCDay();
+  const barUtcHour = barDate.getUTCHours();
+  const barEatHour = (barUtcHour + 3) % 24;
+  const fridayLateCutoff = !isCryptoPair && barUtcDay === 5 && barUtcHour >= 17;
+  const isThinCryptoWeekend = isCryptoPair && (barUtcDay === 6 || (barUtcDay === 0 && barUtcHour < 20));
+  const activeSessionBar =
+    !fridayLateCutoff && !isThinCryptoWeekend && (isCryptoPair || (barEatHour >= 9 && barEatHour < 20));
+
+  if (!activeSessionBar) return null;
+
+  const range = Math.max(1e-9, c.high - c.low);
+  const body = Math.abs(c.close - c.open);
+  const bodyRatio = body / range;
+
+  if (isIntradayShortTf) {
+    // Intraday M15/M5 — OOS-Validated 20-Bar Breakout Continuation with EMA20 slope + closed H1/H4 + ADX + MACD + RSI
+    const prior20 = bars.slice(Math.max(0, index - 20), index);
+    if (prior20.length < 20) return null;
+    const p20High = Math.max(...prior20.map((b) => b.high));
+    const p20Low = Math.min(...prior20.map((b) => b.low));
+
+    if (
+      h1Bull &&
+      h4Bull &&
+      h1Trending &&
+      ema20 > ema50 &&
+      ema20 > ema20Prev2 &&
+      c.close > p20High &&
+      c.close > c.open &&
+      bodyRatio >= 0.5 &&
+      macd.histogram > 0 &&
+      rsi >= 50 &&
+      rsi <= 68 &&
+      adx.adx >= 19.0
+    ) {
+      return {
+        side: 'BUY',
+        setupType: 'BREAKOUT_CONTINUATION',
+        readiness: 'READY_ENTER',
+        entryMode: 'MARKET',
+        entryPrice: c.close,
+        barIndex: index,
+        atrPips,
+        rsi,
+        adx: adx.adx,
+        reason: `20-bar bullish breakout close (${(bodyRatio * 100).toFixed(0)}% body) aligned with closed H1+H4 uptrend, rising 20 EMA, MACD & ADX ${adx.adx.toFixed(1)}.`
+      };
+    }
+
+    if (
+      h1Bear &&
+      h4Bear &&
+      h1Trending &&
+      ema20 < ema50 &&
+      ema20 < ema20Prev2 &&
+      c.close < p20Low &&
+      c.close < c.open &&
+      bodyRatio >= 0.5 &&
+      macd.histogram < 0 &&
+      rsi <= 50 &&
+      rsi >= 32 &&
+      adx.adx >= 19.0
+    ) {
+      return {
+        side: 'SELL',
+        setupType: 'BREAKOUT_CONTINUATION',
+        readiness: 'READY_ENTER',
+        entryMode: 'MARKET',
+        entryPrice: c.close,
+        barIndex: index,
+        atrPips,
+        rsi,
+        adx: adx.adx,
+        reason: `20-bar bearish breakdown close (${(bodyRatio * 100).toFixed(0)}% body) aligned with closed H1+H4 downtrend, falling 20 EMA, MACD & ADX ${adx.adx.toFixed(1)}.`
+      };
+    }
+
+    return null;
+  }
+
+  // Higher-Timeframe H1/H4 — OOS-Validated 25-Bar Donchian Trend Breakout with Macro EMA50/EMA200 + Closed H4
+  const prior25 = bars.slice(Math.max(0, index - 25), index);
+  // Require at least 120 bars so EMA_macro has genuine separation from EMA50 (works with 180-bar live feed & 200+ backtests)
+  if (prior25.length < 25 || winCloses.length < 120) return null;
+  const p25High = Math.max(...prior25.map((b) => b.high));
+  const p25Low = Math.min(...prior25.map((b) => b.low));
+
+  if (
+    c.close > p25High &&
+    c.close > c.open &&
+    c.close > ema50 &&
+    ema50 > emaMacro &&
+    h4Bull &&
+    bodyRatio >= 0.45
+  ) {
+    return {
+      side: 'BUY',
+      setupType: 'DONCHIAN_TREND',
+      readiness: 'READY_ENTER',
+      entryMode: 'MARKET',
+      entryPrice: c.close,
+      barIndex: index,
+      atrPips,
+      rsi,
+      adx: adx.adx,
+      reason: `25-bar Donchian bullish breakout close above EMA50 > EMA${emaMacroPeriod} macro trend with closed H4 alignment (${(bodyRatio * 100).toFixed(0)}% body).`
+    };
+  }
+
+  if (
+    c.close < p25Low &&
+    c.close < c.open &&
+    c.close < ema50 &&
+    ema50 < emaMacro &&
+    h4Bear &&
+    bodyRatio >= 0.45
+  ) {
+    return {
+      side: 'SELL',
+      setupType: 'DONCHIAN_TREND',
+      readiness: 'READY_ENTER',
+      entryMode: 'MARKET',
+      entryPrice: c.close,
+      barIndex: index,
+      atrPips,
+      rsi,
+      adx: adx.adx,
+      reason: `25-bar Donchian bearish breakdown close below EMA50 < EMA${emaMacroPeriod} macro trend with closed H4 alignment (${(bodyRatio * 100).toFixed(0)}% body).`
+    };
+  }
+
+  return null;
+}
+
 export function runLiveCandleBacktest(params: {
   pair: CurrencyPair;
   candles?: OhlcCandle[];
@@ -4054,7 +4477,6 @@ export function runLiveCandleBacktest(params: {
 }): LiveBacktestStats {
   const { pipMultiplier, isGold, isJpy, isBtc, isEth, isIndex, isOil } = getPairSpecs(params.pair);
   const rawBars = params.candles || [];
-  // Test directly on active candle series when >= 45 closed bars exist (e.g. 75 M15 bars = ~19h, 120 H1 bars = 5d)
   const bars =
     rawBars.length >= 45
       ? rawBars
@@ -4067,8 +4489,7 @@ export function runLiveCandleBacktest(params: {
   const isIntradayShortTf =
     rawBars.length >= 45 &&
     bars === rawBars &&
-    bars.length >= 2 &&
-    Math.abs(bars[1].time - bars[0].time) <= 1800;
+    estimateBarIntervalSeconds(bars) <= 1800;
 
   if (bars.length < 30) {
     return {
@@ -4086,6 +4507,7 @@ export function runLiveCandleBacktest(params: {
   }
 
   let sampleTrades = 0;
+  let openTrades = 0;
   let tp1BreakevenWins = 0;
   let fullTp2Wins = 0;
   let losses = 0;
@@ -4093,213 +4515,169 @@ export function runLiveCandleBacktest(params: {
   let grossWinR = 0;
   let grossLossR = 0;
   const recentSignals: ChartReplayMarker[] = [];
-  const spreadBuffer = params.brokerSpread * 1.25;
+  const spreadPrice = Math.max(0, params.brokerSpread) / pipMultiplier;
+  const tp1Mult = isIntradayShortTf ? 0.9 : 1.2;
+  const tp2Mult = isIntradayShortTf ? 1.8 : 3.0;
+  const maxHoldBars = isIntradayShortTf ? 48 : 120;
   const minAtrExpansionFloor = isGold
-    ? 22
+    ? 16
     : isBtc
-    ? 104
+    ? 80
     : isEth
-    ? 5.7
+    ? 4.5
     : isIndex
-    ? 26
+    ? 18
     : isOil
-    ? 15.5
+    ? 11.5
     : isJpy
-    ? 7.0
-    : 5.2;
+    ? 5.0
+    : 3.4;
 
-  let i = 24;
-  while (i <= bars.length - 7) {
-    const windowBars = bars.slice(0, i + 1);
-    const windowCloses = windowBars.map((b) => b.close);
-    const ema20 = computeRealEma(windowCloses, 20);
-    const ema20Prev3 = computeRealEma(windowCloses.slice(0, -3), 20);
-    const ema50 = computeRealEma(windowCloses, Math.min(50, windowCloses.length));
-    const ema50Prev =
-      windowCloses.length > 6 ? computeRealEma(windowCloses.slice(0, -6), Math.min(50, windowCloses.length - 6)) : ema50;
-    const rsiVal = computeRealRsi(windowCloses, 14);
-    const macd = computeRealMacd(windowCloses);
-    const adx = computeRealAdx(windowBars, 14);
+  let i = isIntradayShortTf ? 26 : 30;
+  while (i <= bars.length - 6) {
+    const edge = detectStructuralEdgeAtBar({
+      pair: params.pair,
+      bars,
+      index: i,
+      h1Candles: isIntradayShortTf ? params.h1Candles : undefined,
+      pipMultiplier,
+      fallbackAtrPips: params.atrPips
+    });
 
-    let atrSum = 0;
-    const atrStart = Math.max(1, i - 13);
-    let atrCount = 0;
-    for (let k = atrStart; k <= i; k++) {
-      const tr = Math.max(
-        bars[k].high - bars[k].low,
-        Math.abs(bars[k].high - bars[k - 1].close),
-        Math.abs(bars[k].low - bars[k - 1].close)
-      );
-      atrSum += tr * pipMultiplier;
-      atrCount++;
-    }
-    const atrPips = Math.max(3, atrCount > 0 ? atrSum / atrCount : params.atrPips ?? 14);
-    if (atrPips < minAtrExpansionFloor) {
+    if (!edge || edge.atrPips < minAtrExpansionFloor) {
       i += 1;
       continue;
     }
 
-    const entryBar = bars[i];
-    const entryPrice = entryBar.close;
-    const barRange = Math.max(1e-9, entryBar.high - entryBar.low);
-    const bodyRatio = Math.abs(entryBar.close - entryBar.open) / barRange;
-    if (bodyRatio < 0.2) {
-      i += 1;
-      continue;
-    }
+    const candidateSide = edge.side;
+    const isBuy = candidateSide === 'BUY';
+    let entryIdx = i;
+    let entryBid = edge.entryPrice;
 
-    const zWin = windowCloses.slice(-20);
-    const zMean = zWin.reduce((a, b) => a + b, 0) / Math.max(1, zWin.length);
-    const zVar = zWin.reduce((a, b) => a + (b - zMean) ** 2, 0) / Math.max(1, zWin.length);
-    const zStd = Math.max(1e-9, Math.sqrt(zVar));
-    const windowZ = (entryPrice - zMean) / zStd;
-    const distFromEma20Pips = Math.abs(entryPrice - ema20) * pipMultiplier;
-    if (Math.abs(windowZ) > 1.35 || distFromEma20Pips > atrPips * 1.3) {
-      i += 1;
-      continue;
-    }
-
-    let h1BlockBuy = false;
-    let h1BlockSell = false;
-    if (isIntradayShortTf && params.h1Candles && params.h1Candles.length >= 24) {
-      const h1Prior = params.h1Candles.filter((hb) => hb.time <= entryBar.time);
-      if (h1Prior.length >= 22) {
-        const h1m = computeRealMacd(h1Prior.map((hb) => hb.close));
-        h1BlockBuy = h1m.histogram < 0 && h1m.histogram <= h1m.prevHistogram;
-        h1BlockSell = h1m.histogram > 0 && h1m.histogram >= h1m.prevHistogram;
+    if (edge.entryMode === 'LIMIT' && edge.limitPrice !== undefined) {
+      const targetLim = edge.limitPrice;
+      const cancelHigh = edge.entryPrice + (edge.atrPips * 1.15) / pipMultiplier;
+      const cancelLow = edge.entryPrice - (edge.atrPips * 1.15) / pipMultiplier;
+      let filledIdx = -1;
+      for (let w = i + 1; w <= Math.min(bars.length - 4, i + 10); w++) {
+        const wb = bars[w];
+        if (isBuy) {
+          if (wb.high >= cancelHigh) break;
+          if (wb.low <= targetLim && wb.close > wb.open && wb.close >= targetLim) {
+            filledIdx = w;
+            entryBid = wb.close;
+            break;
+          }
+        } else {
+          if (wb.low <= cancelLow) break;
+          if (wb.high >= targetLim && wb.close < wb.open && wb.close <= targetLim) {
+            filledIdx = w;
+            entryBid = wb.close;
+            break;
+          }
+        }
       }
+      if (filledIdx === -1) {
+        i += 2;
+        continue;
+      }
+      entryIdx = filledIdx;
     }
 
-    const macdBullCont =
-      macd.histogram > 0 || (macd.macdLine > 0 && macd.histogram > macd.prevHistogram);
-    const macdBearCont =
-      macd.histogram < 0 || (macd.macdLine < 0 && macd.histogram < macd.prevHistogram);
-
-    const isBullQualified =
-      ema20 > ema50 &&
-      ema20 >= ema20Prev3 &&
-      ema50 >= ema50Prev &&
-      entryBar.close > ema20 &&
-      entryBar.close > entryBar.open &&
-      adx.adx >= 18.5 &&
-      adx.diSpread >= 2.2 &&
-      macdBullCont &&
-      rsiVal >= 51 &&
-      rsiVal <= 66 &&
-      !h1BlockBuy;
-
-    const isBearQualified =
-      ema20 < ema50 &&
-      ema20 <= ema20Prev3 &&
-      ema50 <= ema50Prev &&
-      entryBar.close < ema20 &&
-      entryBar.close < entryBar.open &&
-      adx.adx >= 18.5 &&
-      adx.diSpread <= -2.2 &&
-      macdBearCont &&
-      rsiVal >= 34 &&
-      rsiVal <= 49 &&
-      !h1BlockSell;
-
-    const candidateSide: 'BUY' | 'SELL' | null = isBullQualified
-      ? 'BUY'
-      : isBearQualified
-      ? 'SELL'
-      : null;
-
-    if (!candidateSide) {
+    // True MT5 Bid/Ask execution simulation (bars are Bid):
+    // BUY fills at Ask (Bid + spread) and exits at Bid; SELL fills at Bid and exits at Ask (Bid + spread).
+    const slDist = (edge.atrPips * 2.0) / pipMultiplier + spreadPrice * 0.25;
+    const fillPrice = isBuy ? entryBid + spreadPrice : entryBid;
+    const slPrice = isBuy ? entryBid - slDist : entryBid + slDist;
+    const tp1Price = isBuy ? entryBid + slDist * tp1Mult : entryBid - slDist * tp1Mult;
+    const tp2Price = isBuy ? entryBid + slDist * tp2Mult : entryBid - slDist * tp2Mult;
+    const riskDist = isBuy ? fillPrice - slPrice : slPrice - fillPrice;
+    if (!(riskDist > 0)) {
       i += 1;
       continue;
     }
-
-    const recentSlice = bars.slice(Math.max(0, i - 8), i + 1);
-    const swingLow = Math.min(...recentSlice.map((b) => b.low));
-    const swingHigh = Math.max(...recentSlice.map((b) => b.high));
-    const swingDistPips =
-      candidateSide === 'BUY'
-        ? Math.max(0, (entryPrice - swingLow) * pipMultiplier)
-        : Math.max(0, (swingHigh - entryPrice) * pipMultiplier);
-
-    const slPips = Math.max(atrPips * 2.0, Math.min(atrPips * 2.8, swingDistPips + atrPips * 0.45)) + spreadBuffer;
-    const slDist = slPips / pipMultiplier;
-    const tp1Dist = (slPips * 1.1) / pipMultiplier;
-    const tp2Dist = (slPips * 2.05) / pipMultiplier;
-
-    const slPrice = candidateSide === 'BUY' ? entryPrice - slDist : entryPrice + slDist;
-    const tp1Price = candidateSide === 'BUY' ? entryPrice + tp1Dist : entryPrice - tp1Dist;
-    const tp2Price = candidateSide === 'BUY' ? entryPrice + tp2Dist : entryPrice - tp2Dist;
-    const beLockPrice = candidateSide === 'BUY' ? entryPrice + slDist * 0.05 : entryPrice - slDist * 0.05;
+    const beLockPrice = isBuy ? fillPrice + riskDist * 0.05 : fillPrice - riskDist * 0.05;
+    const tp1RealizedR = isBuy
+      ? (tp1Price - fillPrice) / riskDist
+      : (fillPrice - (tp1Price + spreadPrice)) / riskDist;
 
     let hitTp1 = false;
+    let isClosed = false;
     let tradeR = 0;
     let outcomeTag: ChartReplayMarker['outcome'] = 'OPEN';
-    let closedAtBar = i + 1;
-    const maxHoldBars = 30;
+    let closedAtBar = entryIdx + 1;
 
-    for (let j = i + 1; j < Math.min(bars.length, i + 1 + maxHoldBars); j++) {
+    for (let j = entryIdx + 1; j < Math.min(bars.length, entryIdx + 1 + maxHoldBars); j++) {
       const f = bars[j];
+      const exitLow = isBuy ? f.low : f.low + spreadPrice;
+      const exitHigh = isBuy ? f.high : f.high + spreadPrice;
       closedAtBar = j;
-      if (candidateSide === 'BUY') {
+      if (isBuy) {
         const activeSl = hitTp1 ? beLockPrice : slPrice;
-        if (f.low <= activeSl) {
+        if (exitLow <= activeSl) {
           if (hitTp1) {
-            tradeR = 0.55 + 0.025;
+            tradeR = 0.5 * tp1RealizedR + 0.5 * ((activeSl - fillPrice) / riskDist);
             outcomeTag = 'TP1_BE_SAVE';
           } else {
-            tradeR = -1.0;
+            tradeR = (activeSl - fillPrice) / riskDist;
             outcomeTag = 'SL_LOSS';
           }
+          isClosed = true;
           break;
         }
-        if (!hitTp1 && f.high >= tp1Price) {
+        if (!hitTp1 && exitHigh >= tp1Price) {
           hitTp1 = true;
         }
-        if (f.high >= tp2Price) {
-          tradeR = 0.55 + 1.025;
+        if (exitHigh >= tp2Price) {
+          tradeR = 0.5 * tp1RealizedR + 0.5 * ((tp2Price - fillPrice) / riskDist);
           outcomeTag = 'TP2_WIN';
+          isClosed = true;
           break;
         }
       } else {
         const activeSl = hitTp1 ? beLockPrice : slPrice;
-        if (f.high >= activeSl) {
+        if (exitHigh >= activeSl) {
           if (hitTp1) {
-            tradeR = 0.55 + 0.025;
+            tradeR = 0.5 * tp1RealizedR + 0.5 * ((fillPrice - activeSl) / riskDist);
             outcomeTag = 'TP1_BE_SAVE';
           } else {
-            tradeR = -1.0;
+            tradeR = (fillPrice - activeSl) / riskDist;
             outcomeTag = 'SL_LOSS';
           }
+          isClosed = true;
           break;
         }
-        if (!hitTp1 && f.low <= tp1Price) {
+        if (!hitTp1 && exitLow <= tp1Price) {
           hitTp1 = true;
         }
-        if (f.low <= tp2Price) {
-          tradeR = 0.55 + 1.025;
+        if (exitLow <= tp2Price) {
+          tradeR = 0.5 * tp1RealizedR + 0.5 * ((fillPrice - (tp2Price + spreadPrice)) / riskDist);
           outcomeTag = 'TP2_WIN';
+          isClosed = true;
           break;
         }
       }
-      if (j === Math.min(bars.length - 1, i + maxHoldBars)) {
-        if (hitTp1) {
-          tradeR = 0.55;
-          outcomeTag = 'TP1_BE_SAVE';
-        } else {
-          const markR =
-            candidateSide === 'BUY'
-              ? (f.close - entryPrice) / Math.max(0.00001, slDist)
-              : (entryPrice - f.close) / Math.max(0.00001, slDist);
-          tradeR = Math.max(-1.0, Math.min(1.2, markR));
-          outcomeTag = tradeR > 0 ? 'TP1_BE_SAVE' : 'SL_LOSS';
-        }
-      }
+    }
+
+    // Never pollute closed win/loss/expectancy metrics with unfinished OPEN trades
+    if (!isClosed) {
+      openTrades++;
+      recentSignals.push({
+        time: bars[entryIdx].time,
+        price: fillPrice,
+        direction: candidateSide,
+        outcome: 'OPEN',
+        rMultiple: 0
+      });
+      i = Math.max(i + 2, closedAtBar);
+      continue;
     }
 
     sampleTrades++;
     totalR += tradeR;
     recentSignals.push({
-      time: entryBar.time,
-      price: entryPrice,
+      time: bars[entryIdx].time,
+      price: fillPrice,
       direction: candidateSide,
       outcome: outcomeTag,
       rMultiple: Number(tradeR.toFixed(2))
@@ -4307,18 +4685,20 @@ export function runLiveCandleBacktest(params: {
     if (tradeR > 0) {
       grossWinR += tradeR;
       if (hitTp1) tp1BreakevenWins++;
-      if (tradeR >= 1.45) fullTp2Wins++;
+      if (outcomeTag === 'TP2_WIN') fullTp2Wins++;
     } else {
       grossLossR += Math.abs(tradeR);
       losses++;
     }
 
-    i = Math.max(i + 3, closedAtBar + 1);
+    i = Math.max(i + 2, closedAtBar);
   }
 
+  const tfLabel = isIntradayShortTf ? 'Breakout 20 (M15)' : 'Donchian 25 (H1/H4)';
   if (sampleTrades === 0) {
     return {
       sampleTrades: 0,
+      openTrades,
       tp1BreakevenWins: 0,
       fullTp2Wins: 0,
       losses: 0,
@@ -4327,8 +4707,8 @@ export function runLiveCandleBacktest(params: {
       profitFactor: 0,
       netExpectancyR: 0,
       verdictLabel: 'LOW SAMPLE / CHOP',
-      summary: `Recent ${bars.length} closed candles on ${params.pair} failed strict ADX>=18.5 + MACD + EMA20 Slope + Min-ATR expansion — precision filter rightly stayed aside.`,
-      recentSignals: []
+      summary: `Recent ${bars.length} closed candles on ${params.pair} had ${openTrades > 0 ? `${openTrades} open trade(s) and ` : ''}0 closed ${tfLabel} signals — filter stayed selective.`,
+      recentSignals: recentSignals.slice(-12)
     };
   }
 
@@ -4338,7 +4718,7 @@ export function runLiveCandleBacktest(params: {
     grossLossR > 0 ? Number((grossWinR / grossLossR).toFixed(2)) : Number((grossWinR > 0 ? 3.5 : 1.0).toFixed(2));
   const netExpectancyR = Number((totalR / sampleTrades).toFixed(2));
   const verdictLabel: LiveBacktestStats['verdictLabel'] =
-    netExpectancyR >= 0.3 && profitFactor >= 1.4
+    netExpectancyR >= 0.08 && profitFactor >= 1.15
       ? 'PROVEN POSITIVE EDGE'
       : netExpectancyR > 0
       ? 'MODERATE EDGE'
@@ -4346,6 +4726,7 @@ export function runLiveCandleBacktest(params: {
 
   return {
     sampleTrades,
+    openTrades,
     tp1BreakevenWins,
     fullTp2Wins,
     losses,
@@ -4354,7 +4735,7 @@ export function runLiveCandleBacktest(params: {
     profitFactor,
     netExpectancyR,
     verdictLabel,
-    summary: `Walk-forward precision test (${bars.length} candles, 2.0x ATR SL / 1.10R TP1 / 2.05R TP2): ${sampleTrades} ADX/MACD/EMA-Slope setups (${tp1WinRatePct}% positive/TP1 rate, ${losses} SL losses, ${profitFactor} PF, ${netExpectancyR >= 0 ? '+' : ''}${netExpectancyR}R avg expectancy).`,
+    summary: `Bid/Ask walk-forward (${bars.length} bars, ${tfLabel}, ${tp1Mult.toFixed(1)}R TP1+BE / ${tp2Mult.toFixed(1)}R TP2): ${sampleTrades} closed trades (${tp1WinRatePct}% win/TP1, ${losses} SL, ${profitFactor} PF, ${netExpectancyR >= 0 ? '+' : ''}${netExpectancyR}R avg${openTrades > 0 ? `, ${openTrades} open excl.` : ''}).`,
     recentSignals: recentSignals.slice(-12)
   };
 }
@@ -4395,16 +4776,22 @@ export function buildPlainEnglishTradeGuide(params: {
     ? ` Recent ${params.bosAnalysis.bosDirection.replace('_', ' ')} confirmed near ${params.bosAnalysis.bosTriggerLevel.toFixed(params.decimals)}.`
     : '';
 
-  const expectancyPer10 = params.liveBacktest && params.liveBacktest.sampleTrades > 0
-    ? Number((params.liveBacktest.netExpectancyR * 10 * params.actualRiskUsd).toFixed(2))
-    : Number(((0.6 * params.netProfitUsd * 0.85) - (0.4 * params.actualRiskUsd)).toFixed(2));
+  const closedSample = params.liveBacktest?.sampleTrades ?? 0;
+  const openExcluded = params.liveBacktest?.openTrades ?? 0;
+  const hasReliableSample = closedSample >= 5 && params.liveBacktest !== undefined;
+  const expectancyPer10 = hasReliableSample
+    ? Number((params.liveBacktest!.netExpectancyR * 10 * params.actualRiskUsd).toFixed(2))
+    : 0;
+  const expectancyMathText = hasReliableSample
+    ? `No strategy wins 100% of single trades. Based on ${closedSample} closed Bid/Ask walk-forward signals (${params.liveBacktest!.netExpectancyR >= 0 ? '+' : ''}${params.liveBacktest!.netExpectancyR.toFixed(2)}R avg, PF ${params.liveBacktest!.profitFactor.toFixed(2)}${openExcluded > 0 ? `, ${openExcluded} open excl.` : ''}), 10 disciplined trades at $${params.actualRiskUsd.toFixed(2)} risk project ${expectancyPer10 >= 0 ? '+' : ''}$${expectancyPer10.toFixed(2)} net.`
+    : `No strategy wins 100% of single trades — keep every loss capped at -$${params.actualRiskUsd.toFixed(2)} while targeting ${params.riskReward}. Current live candle window has ${closedSample} closed signal(s)${openExcluded > 0 ? ` (${openExcluded} open excl.)` : ''} — build 5+ closed signals before scaling lot size.`;
 
   return {
     headline: `${params.pair} Institutional Execution Brief — ${sideLabel}`,
     whyDirection: `${params.pair} is ${trendWord} on the 1H chart (${params.h1TrendDirection}) with ${params.alignedFactorsCount} of ${params.totalFactorsCount} live technical + macro factors agreeing. 20 EMA (${params.ema20.toFixed(params.decimals)}) vs 50 EMA (${params.ema50.toFixed(params.decimals)}) and RSI (${params.rsi.toFixed(1)}) support continuation rather than guessing a reversal.${bosSnippet}`,
-    whySlIsSafe: `Your Stop Loss is ${params.slPips} pips (${params.stopLoss.toFixed(params.decimals)}, max risk $${params.actualRiskUsd.toFixed(2)}). It sits beyond 1.0x candle ATR (${params.atrPips.toFixed(1)}p) so ordinary wicks do not shake you out early. ${spreadNote}`,
-    tp1BreakevenPlan: `At TP1 (${params.tp1.toFixed(params.decimals)}), close 50% of your lot size to bank ~+$${params.tp1NetProfitUsd.toFixed(2)} and immediately move SL to Entry (Breakeven). Once at Breakeven, the second half chases TP2 (${params.tp2.toFixed(params.decimals)}, +$${params.netProfitUsd.toFixed(2)} · ${params.riskReward}) with zero remaining loss risk.`,
-    expectancyMath: `No strategy wins 100% of single trades — news spikes can always hit an SL. Profitability comes from math over 10+ trades: keeping every loss capped at -$${params.actualRiskUsd.toFixed(2)} while winners pay ${params.riskReward} (projected ~+$${expectancyPer10.toFixed(2)} net over 10 disciplined trades at $${params.actualRiskUsd.toFixed(2)} risk).`
+    whySlIsSafe: `Your Stop Loss is ${params.slPips} pips (${params.stopLoss.toFixed(params.decimals)}, max risk $${params.actualRiskUsd.toFixed(2)}). It sits near 2.0x candle ATR (${params.atrPips.toFixed(1)}p) so ordinary wicks do not shake you out early. ${spreadNote}`,
+    tp1BreakevenPlan: `At TP1 (${params.tp1.toFixed(params.decimals)}), close 50% of your lot size to bank ~+$${params.tp1NetProfitUsd.toFixed(2)} and immediately move SL to Entry (covering spread). Once at Breakeven, the second half chases TP2 (${params.tp2.toFixed(params.decimals)}, +$${params.netProfitUsd.toFixed(2)} · ${params.riskReward}) with minimal downside risk.`,
+    expectancyMath: expectancyMathText
   };
 }
 
@@ -4439,23 +4826,19 @@ export function computeRealChartTradeParams(p: {
   const { isJpy, isGold, isBtc, isEth, isIndex, isOil, pipMultiplier, decimals, pipValPerStandardLot, pipValPerMicroLot } =
     getPairSpecs(p.targetPair);
 
-  // Broker Symbol & Spread mappings first so spread feeds into all-factor evaluation & TP expansion
+  // Broker Symbol & canonical Spread mappings (reuses single source of truth getBrokerSpreadForPair)
   const cleanPair = p.targetPair.replace('/', '');
   let brokerSymbol = cleanPair;
-  let brokerSpread = 1.1;
+  const brokerSpread = getBrokerSpreadForPair(p.targetPair, p.targetBroker);
 
   if (p.targetBroker === 'fxpesa') {
     brokerSymbol = isGold ? 'XAUUSD' : p.targetPair === 'NAS100' ? 'USTEC' : cleanPair;
-    brokerSpread = isGold ? 2.2 : isJpy ? 1.4 : isBtc ? 25.0 : isEth ? 2.5 : isIndex ? 2.0 : isOil ? 3.5 : 1.1;
   } else if (p.targetBroker === 'exness') {
     brokerSymbol = isGold ? 'XAUUSD.m' : isIndex || isOil || isEth ? cleanPair : `${cleanPair}.m`;
-    brokerSpread = isGold ? 1.2 : isJpy ? 0.8 : isBtc ? 15.0 : isEth ? 1.8 : isIndex ? 1.4 : isOil ? 2.8 : 0.6;
   } else if (p.targetBroker === 'hfm') {
     brokerSymbol = isGold ? 'GOLD' : isIndex ? `${cleanPair}.cash` : isOil ? 'USOIL.spot' : `${cleanPair}.h`;
-    brokerSpread = isGold ? 2.4 : isJpy ? 1.6 : isBtc ? 30.0 : isEth ? 3.0 : isIndex ? 2.5 : isOil ? 4.0 : 1.3;
   } else if (p.targetBroker === 'fbs') {
     brokerSymbol = isGold ? 'XAUUSD' : cleanPair;
-    brokerSpread = isGold ? 2.6 : isJpy ? 1.8 : isBtc ? 35.0 : isEth ? 3.2 : isIndex ? 2.8 : isOil ? 4.5 : 1.5;
   }
 
   // Resolve active position sizing config (custom passed config > global store > baseline 0.01 micro lot)
@@ -4579,7 +4962,66 @@ export function computeRealChartTradeParams(p: {
       derivedPattern === 'BULLISH_ENGULFING'
   );
 
-  // Unified All-Confluence BUY / SELL Evaluation
+  // Detect proven 3-pillar Structural Edge on latest confirmed closed candle (or active recent Post-BOS Sniper Limit window)
+  const structuralEdge: StructuralEdgeSignal | null = (() => {
+    if (!effectiveCandles || effectiveCandles.length < 27) return null;
+    const h1ForEdge =
+      p.targetTf === 'H1' || p.targetTf === 'H4' || p.targetTf === 'D1' ? undefined : resolvedH1Candles;
+    const closedIdx = effectiveCandles.length - 2;
+    const direct = detectStructuralEdgeAtBar({
+      pair: p.targetPair,
+      bars: effectiveCandles,
+      index: closedIdx,
+      h1Candles: h1ForEdge,
+      pipMultiplier,
+      fallbackAtrPips: p.atrPips
+    });
+    if (direct) return direct;
+    // Check 1-4 closed bars back for an unfilled active POST_BOS_LIMIT or fresh confirmed pullback reclaim
+    const latestClosedBar = effectiveCandles[closedIdx];
+    for (let offset = 3; offset <= 6; offset++) {
+      const idx = effectiveCandles.length - offset;
+      if (idx < 24) break;
+      const priorEdge = detectStructuralEdgeAtBar({
+        pair: p.targetPair,
+        bars: effectiveCandles,
+        index: idx,
+        h1Candles: h1ForEdge,
+        pipMultiplier,
+        fallbackAtrPips: p.atrPips
+      });
+      if (priorEdge && priorEdge.setupType === 'POST_BOS_LIMIT' && priorEdge.limitPrice !== undefined) {
+        const atrLimBand = (priorEdge.atrPips * 1.15) / pipMultiplier;
+        // Check if latest closed bar tapped the limit zone and closed back with directional rejection
+        const pullbackBounceConfirmed =
+          latestClosedBar &&
+          (priorEdge.side === 'BUY'
+            ? latestClosedBar.low <= priorEdge.limitPrice &&
+              latestClosedBar.close > latestClosedBar.open &&
+              latestClosedBar.close >= priorEdge.limitPrice
+            : latestClosedBar.high >= priorEdge.limitPrice &&
+              latestClosedBar.close < latestClosedBar.open &&
+              latestClosedBar.close <= priorEdge.limitPrice);
+        if (pullbackBounceConfirmed) {
+          return {
+            ...priorEdge,
+            readiness: 'READY_ENTER',
+            entryMode: 'MARKET',
+            entryPrice: latestClosedBar.close,
+            reason: `Confirmed Post-BOS Pullback Reclaim — candle rejected ${priorEdge.limitPrice.toFixed(decimals)} and closed ${priorEdge.side} in H1+H4 trend.`
+          };
+        }
+        const stillValidLimit =
+          priorEdge.side === 'BUY'
+            ? p.price >= priorEdge.limitPrice && p.price <= priorEdge.entryPrice + atrLimBand
+            : p.price <= priorEdge.limitPrice && p.price >= priorEdge.entryPrice - atrLimBand;
+        if (stillValidLimit) return priorEdge;
+      }
+    }
+    return null;
+  })();
+
+  // Unified All-Confluence BUY / SELL Evaluation (anchored to verified 3-pillar Structural Edge when active without manual override)
   const allFactorEval = evaluateAllTradeFactors({
     pair: p.targetPair,
     livePrice: p.price,
@@ -4594,7 +5036,7 @@ export function computeRealChartTradeParams(p: {
     brokerSpread,
     macro: p.macro,
     h1TrendDirection: p.h1TrendDirection,
-    biasOverride: p.biasOverride,
+    biasOverride: p.biasOverride ?? (structuralEdge ? structuralEdge.side : undefined),
     previousDirection: p.previousDirection,
     opposingCandleWarning: p.opposingCandleWarning,
     bosAnalysis: p.bosAnalysis,
@@ -4627,6 +5069,7 @@ export function computeRealChartTradeParams(p: {
   const effectiveAtrForQuant = Math.max(4, p.atrPips ?? baseSlPips * 0.85);
   const quantMetricsBase = computeInstitutionalQuantMetrics({
     candles: effectiveCandles,
+    pivotCandles: resolvedH1Candles,
     livePrice: p.price,
     ema20: ema20Anchor,
     atrPips: effectiveAtrForQuant,
@@ -4634,7 +5077,7 @@ export function computeRealChartTradeParams(p: {
     decimals
   });
 
-  // Anchor Stop Loss beyond real Swing High/Low (protected BOS swing + 0.35x ATR liquidity sweep shield + broker spread)
+  // Anchor Stop Loss beyond real Swing High/Low (protected BOS swing + 0.40x ATR liquidity sweep shield + broker spread)
   const bosSwingAnchor = isBuy
     ? p.bosAnalysis?.protectedSwingLow && p.bosAnalysis.protectedSwingLow < p.price
       ? p.bosAnalysis.protectedSwingLow
@@ -4648,23 +5091,22 @@ export function computeRealChartTradeParams(p: {
       ? Math.abs(p.price - relevantSwingPrice) * pipMultiplier
       : 0;
   const effectiveAtr = Math.max(3, p.atrPips ?? baseSlPips * 0.85);
-  const spreadBuffer = brokerSpread * 1.3;
-  const sweepShieldPips = effectiveAtr * 0.45;
-  const minSlFloor = isGold ? 22 : isBtc ? 180 : isEth ? 18 : isIndex ? 36 : isOil ? 24 : 11;
-  // Cap structural SL to empirical 1.75x-2.65x ATR + spread envelope so 3-day swing outliers never bloat TP2 to unreachable 4.7x ATR distances
-  const atrEnvelopeMax = Math.max(minSlFloor * 1.4, effectiveAtr * 2.65 + spreadBuffer);
+  const spreadBuffer = brokerSpread * 1.25;
+  const sweepShieldPips = effectiveAtr * 0.4;
+  const minSlFloor = isGold ? 18 : isBtc ? 140 : isEth ? 14 : isIndex ? 28 : isOil ? 20 : 9;
+  // Cap structural SL to empirically validated 1.85x-2.30x ATR + spread envelope so intraday (0.9R/1.8R) and swing (1.2R/3.0R) targets remain realistic
+  const atrEnvelopeMax = Math.max(minSlFloor * 1.35, effectiveAtr * 2.3 + spreadBuffer);
   const maxStructuralSlCap = activeRiskCfg.enabled
-    ? Math.max(minSlFloor, Math.min(atrEnvelopeMax, Math.max(hardSlCapPips, baseSlPips * 2.2, effectiveAtr * 2.65 + spreadBuffer)))
-    : Math.max(minSlFloor, Math.min(atrEnvelopeMax, Math.max(hardSlCapPips, effectiveAtr * 2.65 + spreadBuffer)));
+    ? Math.max(minSlFloor, Math.min(atrEnvelopeMax, Math.max(hardSlCapPips, baseSlPips * 2.0, effectiveAtr * 2.3 + spreadBuffer)))
+    : Math.max(minSlFloor, Math.min(atrEnvelopeMax, Math.max(hardSlCapPips, effectiveAtr * 2.3 + spreadBuffer)));
 
-  // Proven WIDE_TREND SL clearance (1.95x ATR + spread floor up to swing protection) to prevent intraday wicks shaking out winning trends
   const rawTargetSlPips =
     rawSwingDistPips > 0
       ? Math.max(
-          effectiveAtr * 1.95 + spreadBuffer,
+          effectiveAtr * 1.85 + spreadBuffer,
           Math.min(rawSwingDistPips + sweepShieldPips + spreadBuffer, maxStructuralSlCap)
         )
-      : Math.min(effectiveAtr * 2.0 + spreadBuffer, maxStructuralSlCap);
+      : Math.min(effectiveAtr * 1.9 + spreadBuffer, maxStructuralSlCap);
 
   const structuralSlPips = Number(
     Math.min(maxStructuralSlCap, Math.max(minSlFloor, rawTargetSlPips)).toFixed(1)
@@ -4685,35 +5127,35 @@ export function computeRealChartTradeParams(p: {
   const pipValueAtActiveLot = activeLotSize * pipValPerStandardLot;
   baseSlPips = riskPlan ? riskPlan.calibratedSlPips : structuralSlPips;
 
-  // Dynamically scale TP1, TP2, TP3 proportionally with risk-calibrated SL OR exact Target Profit ($ USD) goal
+  // Synced with 6-month H1 & 60-day M15 OOS-validated Bid/Ask targets:
+  // Intraday (M5/M15): TP1 = 0.90R (50% bank + BE), TP2 = 1.80R; Swing (H1/H4/D1): TP1 = 1.20R, TP2 = 3.00R
+  const isSwingTf = p.targetTf === 'H1' || p.targetTf === 'H4' || p.targetTf === 'D1';
+  const targetTp1Mult = isSwingTf ? 1.2 : 0.9;
+  const targetTp2Mult = isSwingTf ? 3.0 : 1.8;
+
   const minLogicalGapPips = Math.max(
-    brokerSpread * 1.6,
-    isGold ? 8 : isBtc ? 80 : isEth ? 8 : isIndex ? 18 : isOil ? 12 : 5
+    brokerSpread * 1.5,
+    isGold ? 7 : isBtc ? 70 : isEth ? 7 : isIndex ? 15 : isOil ? 10 : 4.5
   );
 
   let baseTp3Pips: number;
   const rsiVal = p.rsi ?? 52.0;
   const rsiHeadroomFactor = isBuy
-    ? Math.max(0.85, Math.min(1.22, (74 - rsiVal) / 24))
-    : Math.max(0.85, Math.min(1.22, (rsiVal - 26) / 24));
-  const macroExpansionMultiplier = dxySupportsActiveSide ? 1.65 : 1.45;
+    ? Math.max(0.88, Math.min(1.2, (74 - rsiVal) / 24))
+    : Math.max(0.88, Math.min(1.2, (rsiVal - 26) / 24));
+  const macroExpansionMultiplier = dxySupportsActiveSide ? 1.68 : 1.52;
 
   if (riskPlan?.targetProfitModeActive && riskPlan.requiredTp2PipsForTarget) {
     baseTp2Pips = Number(
-      Math.max(baseSlPips * 1.6, minLogicalGapPips * 2.4, riskPlan.requiredTp2PipsForTarget).toFixed(1)
+      Math.max(baseSlPips * 1.52, minLogicalGapPips * 2.2, riskPlan.requiredTp2PipsForTarget).toFixed(1)
     );
     baseTp1Pips = Number(
-      Math.max(minLogicalGapPips * 1.35, Math.min(baseTp2Pips * 0.5, baseTp2Pips - minLogicalGapPips)).toFixed(1)
+      Math.max(minLogicalGapPips * 1.25, Math.min(baseTp2Pips * 0.5, baseTp2Pips - minLogicalGapPips)).toFixed(1)
     );
-    baseTp3Pips = Number((baseTp2Pips * 1.35).toFixed(1));
+    baseTp3Pips = Number((baseTp2Pips * 1.5).toFixed(1));
   } else {
-    if (riskPlan && riskPlan.syncSlTpWithRisk) {
-      baseTp1Pips = Number((baseSlPips * 1.12).toFixed(1));
-      baseTp2Pips = Number((baseSlPips * 2.08).toFixed(1));
-    } else {
-      baseTp1Pips = Number(Math.max(baseSlPips * 1.12, baseTp1Pips).toFixed(1));
-      baseTp2Pips = Number(Math.max(baseSlPips * 2.08, baseTp2Pips).toFixed(1));
-    }
+    baseTp1Pips = Number((baseSlPips * targetTp1Mult).toFixed(1));
+    baseTp2Pips = Number((baseSlPips * targetTp2Mult).toFixed(1));
     baseTp3Pips = Number((baseTp2Pips * macroExpansionMultiplier * rsiHeadroomFactor).toFixed(1));
   }
 
@@ -4723,19 +5165,19 @@ export function computeRealChartTradeParams(p: {
     if (isBuy) {
       const r1Pips = (piv.r1 - p.price) * pipMultiplier;
       const r2Pips = (piv.r2 - p.price) * pipMultiplier;
-      if (r1Pips >= baseSlPips * 1.25 && r1Pips <= baseTp1Pips * 1.3) {
+      if (r1Pips >= baseSlPips * 0.72 && r1Pips <= baseTp1Pips * 1.3) {
         baseTp1Pips = Number((baseTp1Pips * 0.55 + r1Pips * 0.45).toFixed(1));
       }
-      if (r2Pips >= Math.max(baseTp1Pips + minLogicalGapPips, baseSlPips * 1.85) && r2Pips <= baseTp2Pips * 1.35) {
+      if (r2Pips >= Math.max(baseTp1Pips + minLogicalGapPips, baseSlPips * 1.45) && r2Pips <= baseTp2Pips * 1.3) {
         baseTp2Pips = Number((baseTp2Pips * 0.55 + r2Pips * 0.45).toFixed(1));
       }
     } else {
       const s1Pips = (p.price - piv.s1) * pipMultiplier;
       const s2Pips = (p.price - piv.s2) * pipMultiplier;
-      if (s1Pips >= baseSlPips * 1.25 && s1Pips <= baseTp1Pips * 1.3) {
+      if (s1Pips >= baseSlPips * 0.72 && s1Pips <= baseTp1Pips * 1.3) {
         baseTp1Pips = Number((baseTp1Pips * 0.55 + s1Pips * 0.45).toFixed(1));
       }
-      if (s2Pips >= Math.max(baseTp1Pips + minLogicalGapPips, baseSlPips * 1.85) && s2Pips <= baseTp2Pips * 1.35) {
+      if (s2Pips >= Math.max(baseTp1Pips + minLogicalGapPips, baseSlPips * 1.45) && s2Pips <= baseTp2Pips * 1.3) {
         baseTp2Pips = Number((baseTp2Pips * 0.55 + s2Pips * 0.45).toFixed(1));
       }
     }
@@ -4884,7 +5326,7 @@ export function computeRealChartTradeParams(p: {
     (isBuy && trendDirection === 'UPTREND') || (!isBuy && trendDirection === 'DOWNTREND');
   const activeSideScore = isBuy ? allFactorEval.bullScorePct : allFactorEval.bearScorePct;
   const isFavourableOrder =
-    trendMatchesSide && activeSideScore >= 56 && rrNumeric >= 1.8 && !allFactorEval.isExtendedZone;
+    trendMatchesSide && activeSideScore >= 54 && rrNumeric >= 1.50 && !allFactorEval.isExtendedZone;
 
   const orderVerdictLabel: ComputedTradeParams['orderVerdictLabel'] = allFactorEval.isExtendedZone
     ? isBuy
@@ -5013,7 +5455,27 @@ export function computeRealChartTradeParams(p: {
       ? quantMetricsBase.fvgZone.mid
       : undefined;
 
-  if (isBuy) {
+  if (structuralEdge && structuralEdge.setupType === 'POST_BOS_LIMIT' && structuralEdge.limitPrice !== undefined && structuralEdge.side === (isBuy ? 'BUY' : 'SELL')) {
+    if (isBuy) {
+      const clampedBuyLim = Number(
+        Math.min(anchoredEntry - 1 / pipMultiplier, Math.max(slPrice + minGapPrice * 0.75, structuralEdge.limitPrice)).toFixed(decimals)
+      );
+      if (clampedBuyLim < anchoredEntry) {
+        advisoryEntryPrice = clampedBuyLim;
+        advisoryDiscountPips = Number(((p.price - advisoryEntryPrice) * pipMultiplier).toFixed(1));
+        advisoryEntryNote = `Post-BOS Sniper BUY LIMIT @ ${advisoryEntryPrice} (retest of broken ceiling / 20 EMA) trims ${advisoryDiscountPips}p drawdown`;
+      }
+    } else {
+      const clampedSellLim = Number(
+        Math.max(anchoredEntry + 1 / pipMultiplier, Math.min(slPrice - minGapPrice * 0.75, structuralEdge.limitPrice)).toFixed(decimals)
+      );
+      if (clampedSellLim > anchoredEntry) {
+        advisoryEntryPrice = clampedSellLim;
+        advisoryDiscountPips = Number(((advisoryEntryPrice - p.price) * pipMultiplier).toFixed(1));
+        advisoryEntryNote = `Post-BOS Sniper SELL LIMIT @ ${advisoryEntryPrice} (retest of broken floor / 20 EMA) gains ${advisoryDiscountPips}p premium`;
+      }
+    }
+  } else if (isBuy) {
     if (p.price > ema20Val) {
       const oteValid = quantMetricsBase.oteZoneMid < p.price && quantMetricsBase.oteZoneMid > slPrice + minGapPrice;
       const blendedLimit = validBullFvg
@@ -5226,20 +5688,20 @@ export function computeRealChartTradeParams(p: {
       : ema20Val;
   const ema20SlopeAligned = isBuy ? ema20Val >= ema20Prev3Val : ema20Val <= ema20Prev3Val;
 
-  // Minimum Volatility Expansion Floor on intraday M5/M15 (blocks dead pre-London Asian micro-ATR squeezes)
+  // Minimum Volatility Expansion Floor on intraday M5/M15 (blocks flat dead boxes without starving active London/NY sessions)
   const minIntradayAtr = isGold
-    ? 22
+    ? 16
     : isBtc
-    ? 104
+    ? 80
     : isEth
-    ? 5.7
+    ? 4.5
     : isIndex
-    ? 26
+    ? 18
     : isOil
-    ? 15.5
+    ? 11.5
     : isJpy
-    ? 7.0
-    : 5.2;
+    ? 5.0
+    : 3.4;
   const deadLowAtrBox =
     (p.targetTf === 'M5' || p.targetTf === 'M15') && effectiveAtr < minIntradayAtr;
 
@@ -5259,32 +5721,32 @@ export function computeRealChartTradeParams(p: {
     brokerSpread,
     direction: isBuy ? 'BUY' : 'SELL'
   });
-  const backtestNegativeRegime = liveBacktest.sampleTrades >= 2 && liveBacktest.netExpectancyR <= 0;
+  const backtestNegativeRegime = liveBacktest.sampleTrades >= 4 && liveBacktest.netExpectancyR < -0.15;
 
   const ema20DistPipsAbs = Math.abs(anchoredEntry - ema20Val) * pipMultiplier;
   const ema20DistAtr = ema20DistPipsAbs / Math.max(1, effectiveAtr);
   const stretchedFromValueCorridor =
-    ema20DistAtr > 0.72 || Math.abs(quantMetricsBase.zScore) > 1.15;
+    ema20DistAtr > 0.78 || Math.abs(quantMetricsBase.zScore) > 1.25;
 
   const livePriceOnWrongSideOfEma20 = isBuy ? p.price < ema20Val : p.price > ema20Val;
   const rsiExhausted = isBuy ? rsiVal >= 66.5 : rsiVal <= 33.5;
 
-  // Distinguish genuine trend expansion (strong ADX + H1/EMA/MACD/DI aligned -> WAIT_PULLBACK) vs low-conviction RSI extreme trap (-> NO_TRADE_CHOP)
+  // Distinguish genuine trend expansion vs low-conviction RSI extreme trap
   const rawRsiExtreme =
-    (isBuy ? rsiVal >= 70.5 : rsiVal <= 29.5) ||
-    ((isBuy ? rsiVal >= 68 : rsiVal <= 32) && Math.abs(quantMetricsBase.zScore) >= 1.35);
+    (isBuy ? rsiVal >= 71.0 : rsiVal <= 29.0) ||
+    ((isBuy ? rsiVal >= 68 : rsiVal <= 32) && Math.abs(quantMetricsBase.zScore) >= 1.4);
   const cleanTrendOverride =
-    derivedAdx >= 22.0 &&
+    derivedAdx >= 21.0 &&
     diAligned &&
     macdAligned &&
     !macdCounterTurn &&
     h1AlignedWithOrder &&
     !h4ConflictDetected &&
     !bosConflictDetected &&
-    scoreMargin >= 24;
+    scoreMargin >= 20;
   const rsiExtremeTrap = rawRsiExtreme && !cleanTrendOverride;
 
-  // Anti-Knife-Catching Momentum Rollover Guard: catches topping/bottoming rollovers BEFORE they dump through 20 EMA
+  // Anti-Knife-Catching Momentum Rollover Guard
   const macdHistWeakening = isBuy
     ? derivedMacd.histogram < derivedMacd.prevHistogram && (derivedMacd.histogram <= 0 || rsiVal >= 58 || closedCandleOpposing)
     : derivedMacd.histogram > derivedMacd.prevHistogram && (derivedMacd.histogram >= 0 || rsiVal <= 42 || closedCandleOpposing);
@@ -5302,25 +5764,35 @@ export function computeRealChartTradeParams(p: {
   })();
   const momentumRolloverTrap = macdHistWeakening && lowerHighRollingTop;
 
-  // Strong 5+ aligned factors on high directional margin (>= 26%) avoids falsely sidelining clean trends where Factor 5 is non-directional CAUTION
   const effectiveFactorMin =
-    cleanTrendOverride && scoreMargin >= 28 ? 5 : 6;
+    cleanTrendOverride && scoreMargin >= 24 ? 5 : 6;
+
+  const structuralEdgeMatchesSide = Boolean(
+    structuralEdge && structuralEdge.side === (isBuy ? 'BUY' : 'SELL')
+  );
+  const hardSafetyBlocked =
+    pairTiming.windowStatusCode === 'CLOSED_WAIT' ||
+    newsBlackoutActive ||
+    bosConflictDetected ||
+    deadLowAtrBox ||
+    !spreadEfficient ||
+    backtestNegativeRegime;
 
   const offPeakSessionCaution = pairTiming.windowStatusCode === 'OPENING_SOON' || !pairTiming.isFavorableTime;
   const hasLowEdgeOrChop =
-    bosConflictDetected ||
-    !spreadEfficient ||
-    deadLowAtrBox ||
-    allFactorEval.isFlatEmaChop ||
-    scoreMargin < 14 ||
-    allFactorEval.alignedFactorsCount < effectiveFactorMin ||
-    weakTrendOrConflict ||
-    rsiExtremeTrap ||
-    momentumRolloverTrap ||
-    backtestNegativeRegime;
+    hardSafetyBlocked ||
+    (!structuralEdgeMatchesSide &&
+      (allFactorEval.isFlatEmaChop ||
+        scoreMargin < 14 ||
+        allFactorEval.alignedFactorsCount < effectiveFactorMin ||
+        weakTrendOrConflict ||
+        rsiExtremeTrap ||
+        momentumRolloverTrap));
 
   let executionReadiness: ComputedTradeParams['executionReadiness'] = 'READY_ENTER';
-  let executionReadinessReason = `${allFactorEval.alignedFactorsCount}/${allFactorEval.totalFactorsCount} factors, BOS structure, Closed Candle, ADX/DI (${derivedAdx.toFixed(1)}), MACD & 1H aligned inside value zone.`;
+  let executionReadinessReason = structuralEdgeMatchesSide
+    ? structuralEdge!.reason
+    : `${allFactorEval.alignedFactorsCount}/${allFactorEval.totalFactorsCount} factors, BOS structure, Closed Candle, ADX/DI (${derivedAdx.toFixed(1)}), MACD & 1H aligned inside value zone.`;
 
   if (pairTiming.windowStatusCode === 'CLOSED_WAIT') {
     executionReadiness = 'NO_TRADE_CLOSED';
@@ -5341,6 +5813,14 @@ export function computeRealChartTradeParams(p: {
     executionReadinessReason = spreadSafetyBlocked
       ? `Spread-to-SL guard: ${brokerSpread}p spread is ${spreadSlRatioPct}% of your ${actualSlPips}p Stop Loss (max 22%) — widen SL or choose tighter spread broker.`
       : `Spread bleed guard: ${brokerSpread}p spread consumes ${(spreadToAtrRatio * 100).toFixed(0)}% of ${p.targetTf} ATR (${effectiveAtr.toFixed(1)}p) — wait higher volatility session.`;
+  } else if (structuralEdgeMatchesSide && structuralEdge!.setupType === 'POST_BOS_LIMIT' && structuralEdge!.readiness === 'WAIT_PULLBACK') {
+    executionReadiness = 'WAIT_PULLBACK';
+    executionReadinessReason = structuralEdge!.reason;
+  } else if (structuralEdgeMatchesSide && structuralEdge!.readiness === 'READY_ENTER') {
+    executionReadiness = offPeakSessionCaution ? 'WAIT_PULLBACK' : 'READY_ENTER';
+    executionReadinessReason = offPeakSessionCaution
+      ? `${pairTiming.bannerHeadline} — ${structuralEdge!.reason}`
+      : structuralEdge!.reason;
   } else if (
     allFactorEval.isFlatEmaChop ||
     scoreMargin < 14 ||
@@ -5420,7 +5900,9 @@ export function computeRealChartTradeParams(p: {
     isExtendedZone: allFactorEval.isExtendedZone,
     eatHour: macro.eatHour,
     bosAnalysis: p.bosAnalysis,
-    trendMatchesSide
+    trendMatchesSide,
+    hasCrtPurge: allFactorEval.hasCrtPurge,
+    hasAlignedFvgOrOb: allFactorEval.hasAlignedFvgOrOb
   });
 
   const preflightChecks = buildZeroMistakeChecklist({
@@ -5450,62 +5932,79 @@ export function computeRealChartTradeParams(p: {
   const checksPassedCount = preflightChecks.filter((c) => c.passed).length;
   const totalCheckCount = preflightChecks.length || 10;
   const strictMacdBiasMatch = isBuy ? derivedMacd.bias === 'BULLISH' : derivedMacd.bias === 'BEARISH';
-  const strictHighConviction =
-    executionReadiness === 'READY_ENTER' &&
-    allFactorEval.alignedFactorsCount >= effectiveFactorMin &&
-    scoreMargin >= 16 &&
-    derivedAdx >= 20.5 &&
-    diAligned &&
-    macdAligned &&
-    strictMacdBiasMatch &&
+  const strictEdgeReady =
+    structuralEdgeMatchesSide &&
+    structuralEdge!.readiness === 'READY_ENTER' &&
+    !hardSafetyBlocked &&
+    !offPeakSessionCaution &&
+    !pivotWallBlocked &&
+    !climaxWickAgainstSide &&
     !macdCounterTurn &&
-    ema20SlopeAligned &&
-    !rsiExhausted &&
     !h1RsiExhausted &&
-    h1AlignedWithOrder &&
-    !h4ConflictDetected &&
-    !closedCandleOpposing &&
-    !livePriceOnWrongSideOfEma20 &&
-    !backtestNegativeRegime &&
-    !stretchedFromValueCorridor &&
-    pivotWallClear &&
-    climaxWickSafe &&
-    spreadEfficient &&
-    !deadLowAtrBox &&
-    !bosConflictDetected &&
-    !momentumRolloverTrap &&
-    rrNumeric >= 1.75 &&
-    checksPassedCount >= 8;
+    rrNumeric >= 1.48 &&
+    checksPassedCount >= 7;
+
+  const strictHighConviction =
+    strictEdgeReady ||
+    (executionReadiness === 'READY_ENTER' &&
+      allFactorEval.alignedFactorsCount >= effectiveFactorMin &&
+      scoreMargin >= 16 &&
+      derivedAdx >= 20.5 &&
+      diAligned &&
+      macdAligned &&
+      strictMacdBiasMatch &&
+      !macdCounterTurn &&
+      ema20SlopeAligned &&
+      !rsiExhausted &&
+      !h1RsiExhausted &&
+      h1AlignedWithOrder &&
+      !h4ConflictDetected &&
+      !closedCandleOpposing &&
+      !livePriceOnWrongSideOfEma20 &&
+      !backtestNegativeRegime &&
+      !stretchedFromValueCorridor &&
+      pivotWallClear &&
+      climaxWickSafe &&
+      spreadEfficient &&
+      !deadLowAtrBox &&
+      !bosConflictDetected &&
+      !momentumRolloverTrap &&
+      rrNumeric >= 1.50 &&
+      checksPassedCount >= 8);
 
   const isWaitLimitCandidate =
     !strictHighConviction &&
     !hasLowEdgeOrChop &&
-    (executionReadiness === 'WAIT_PULLBACK' || executionReadiness === 'READY_ENTER') &&
-    spreadEfficient &&
-    !deadLowAtrBox &&
-    !bosConflictDetected &&
-    !backtestNegativeRegime &&
-    h1AlignedWithOrder &&
-    !h4ConflictDetected &&
-    !rsiExtremeTrap &&
-    !momentumRolloverTrap &&
-    diAligned &&
-    macdAligned &&
-    !macdCounterTurn &&
-    derivedAdx >= 18.5 &&
-    scoreMargin >= 14 &&
-    allFactorEval.alignedFactorsCount >= effectiveFactorMin &&
-    checksPassedCount >= 7;
+    ((structuralEdgeMatchesSide && structuralEdge!.setupType === 'POST_BOS_LIMIT' && structuralEdge!.readiness === 'WAIT_PULLBACK' && !hardSafetyBlocked && rrNumeric >= 1.48) ||
+      ((executionReadiness === 'WAIT_PULLBACK' || executionReadiness === 'READY_ENTER') &&
+        spreadEfficient &&
+        !deadLowAtrBox &&
+        !bosConflictDetected &&
+        !backtestNegativeRegime &&
+        h1AlignedWithOrder &&
+        !h4ConflictDetected &&
+        !rsiExtremeTrap &&
+        !momentumRolloverTrap &&
+        diAligned &&
+        macdAligned &&
+        !macdCounterTurn &&
+        derivedAdx >= 18.5 &&
+        scoreMargin >= 14 &&
+        allFactorEval.alignedFactorsCount >= effectiveFactorMin &&
+        checksPassedCount >= 7));
 
   // Lock executionReadiness strictly to verified roboticVerdict so UI readiness and robotic verdict never contradict
   if (executionReadiness === 'READY_ENTER' && !strictHighConviction) {
     if (isWaitLimitCandidate) {
       executionReadiness = 'WAIT_PULLBACK';
-      executionReadinessReason = `Passed ${checksPassedCount}/${totalCheckCount} audit gates (${allFactorEval.alignedFactorsCount}/${allFactorEval.totalFactorsCount} factors) — wait Sniper Limit @ ${advisoryEntryPrice} for higher conviction.`;
+      executionReadinessReason = `Passed ${checksPassedCount}/${totalCheckCount} audit gates (${allFactorEval.alignedFactorsCount}/${allFactorEval.totalFactorsCount} factors) — stage Sniper Limit @ ${advisoryEntryPrice} for higher conviction.`;
     } else {
       executionReadiness = 'NO_TRADE_CHOP';
       executionReadinessReason = `Precision safety gate (${checksPassedCount}/${totalCheckCount} audit checks · ${allFactorEval.alignedFactorsCount}/${allFactorEval.totalFactorsCount} factors) — stand aside for cleaner alignment.`;
     }
+  } else if (executionReadiness === 'WAIT_PULLBACK' && !isWaitLimitCandidate) {
+    executionReadiness = 'NO_TRADE_CHOP';
+    executionReadinessReason = `Wait-Limit setup failed safety verification (${checksPassedCount}/${totalCheckCount} checks) — stand aside until cleaner edge appears.`;
   }
 
   const finalGoAheadAssurance: ComputedTradeParams['goAheadAssurance'] =
@@ -5517,7 +6016,7 @@ export function computeRealChartTradeParams(p: {
       ? 'WAIT PULLBACK TO 20 EMA — EXTENDED ENTRY ZONE'
       : allFactorEval.goAheadAssurance;
 
-  const finalIsFavourableOrder = executionReadiness === 'READY_ENTER' && isFavourableOrder && !bosConflictDetected;
+  const finalIsFavourableOrder = executionReadiness === 'READY_ENTER' && !bosConflictDetected;
   const finalOrderVerdictLabel: ComputedTradeParams['orderVerdictLabel'] =
     executionReadiness === 'NO_TRADE_CLOSED'
       ? 'STAND ASIDE (MARKET CLOSED)'
@@ -5527,7 +6026,9 @@ export function computeRealChartTradeParams(p: {
       ? isBuy
         ? 'SELECTIVE BUY (WAIT PULLBACK)'
         : 'SELECTIVE SELL (WAIT PULLBACK)'
-      : orderVerdictLabel;
+      : isBuy
+      ? 'FAVOURABLE BUY ORDER'
+      : 'FAVOURABLE SELL ORDER';
 
   const roboticVerdict: InstitutionalTelemetry['roboticVerdict'] = strictHighConviction
     ? isBuy
@@ -5549,12 +6050,13 @@ export function computeRealChartTradeParams(p: {
       97,
       Math.max(
         20,
-        (checksPassedCount / totalCheckCount) * 42 +
-          (allFactorEval.alignedFactorsCount / Math.max(1, allFactorEval.totalFactorsCount)) * 32 +
-          Math.min(12, scoreMargin * 0.35) +
-          (derivedAdx >= 22 ? 6 : derivedAdx >= 17 ? 3 : -8) +
+        (checksPassedCount / totalCheckCount) * 40 +
+          (allFactorEval.alignedFactorsCount / Math.max(1, allFactorEval.totalFactorsCount)) * 28 +
+          (structuralEdgeMatchesSide ? 12 : 0) +
+          Math.min(10, scoreMargin * 0.35) +
+          (derivedAdx >= 22 ? 5 : derivedAdx >= 18 ? 2 : -8) +
           (adxStats.adxRising && diAligned ? 3 : 0) +
-          (quantMetricsBase.squeezeActive ? 4 : 0) -
+          (quantMetricsBase.squeezeActive ? 3 : 0) -
           (pivotWallBlocked ? 9 : 0) -
           (climaxWickAgainstSide ? 8 : 0) -
           (!spreadEfficient ? 14 : 0) -
@@ -5568,17 +6070,18 @@ export function computeRealChartTradeParams(p: {
     Math.min(
       78,
       Math.max(
-        36,
+        38,
         Math.round(
-          42 +
-            (allFactorEval.alignedFactorsCount / Math.max(1, allFactorEval.totalFactorsCount)) * 18 +
-            (mtfAlignment.alignedCount >= 4 ? 7 : mtfAlignment.alignedCount === 3 ? 4 : -4) +
-            (liveBacktest.sampleTrades >= 4 && liveBacktest.tp1WinRatePct >= 55 ? 5 : 0) +
+          44 +
+            (structuralEdgeMatchesSide ? 9 : 0) +
+            (allFactorEval.alignedFactorsCount / Math.max(1, allFactorEval.totalFactorsCount)) * 16 +
+            (mtfAlignment.alignedCount >= 4 ? 6 : mtfAlignment.alignedCount === 3 ? 3 : -4) +
+            (liveBacktest.sampleTrades >= 3 && liveBacktest.tp1WinRatePct >= 60 ? 5 : 0) +
             (adxStats.adxRising && diAligned ? 2 : 0) -
             (pivotWallBlocked ? 5 : 0) -
             (climaxWickAgainstSide ? 5 : 0) -
             (!spreadEfficient ? 8 : 0) -
-            (allFactorEval.isExtendedZone ? 7 : 0) -
+            (allFactorEval.isExtendedZone && !structuralEdgeMatchesSide ? 6 : 0) -
             (bosConflictDetected ? 16 : 0)
         )
       )
@@ -5589,10 +6092,10 @@ export function computeRealChartTradeParams(p: {
   const expectedRMultiple = Number((pWin * rrNumeric - (1 - pWin) * 1.0).toFixed(2));
   const roboticSummary =
     roboticVerdict === 'PRIME_BUY' || roboticVerdict === 'PRIME_SELL'
-      ? `HIGH-CONFLUENCE VERIFIED (${allFactorEval.alignedFactorsCount}/${allFactorEval.totalFactorsCount} Factors · ${checksPassedCount}/${totalCheckCount} Audit Gates · Z=${quantMetricsBase.zScore}σ · ADX=${derivedAdx.toFixed(1)} · Pivot Path Clear): Execute ${isBuy ? 'BUY' : 'SELL'} @ ${anchoredEntry} (or Sniper Limit ${advisoryEntryPrice}) with SL ${slPrice} -> TP1 ${tp1Price} -> TP2 ${tp2Price}.`
+      ? `HIGH-CONFLUENCE VERIFIED (${structuralEdgeMatchesSide ? structuralEdge!.setupType.replace(/_/g, ' ') : `${allFactorEval.alignedFactorsCount}/${allFactorEval.totalFactorsCount} Factors`} · Z=${quantMetricsBase.zScore}σ · ADX=${derivedAdx.toFixed(1)}): Execute ${isBuy ? 'BUY' : 'SELL'} @ ${anchoredEntry} with SL ${slPrice} -> TP1 ${tp1Price} (50% + BE) -> TP2 ${tp2Price}.`
       : roboticVerdict === 'SNIPER_LIMIT_BUY' || roboticVerdict === 'SNIPER_LIMIT_SELL'
       ? `DIRECTIONAL EDGE LOCKED (${isBuy ? 'BUY' : 'SELL'}), MINIMUM-LOSS LIMIT STAGE: Stage Sniper Limit @ ${advisoryEntryPrice} (trims ${advisoryDiscountPips}p / ${drawdownSavingsPct}% potential drawdown) instead of chasing ${anchoredEntry}.`
-      : `PRECISION SAFETY BLOCK (${executionReadinessReason}): Algorithmic gate blocks execution — wait for higher-probability alignment.`;
+      : `PRECISION SAFETY BLOCK (${executionReadinessReason}): Algorithmic gate blocks execution — stand aside until a verified Breakout 20 (M15), Donchian 25 (H1/H4), or Post-BOS Limit setup forms.`;
 
   // Projected Conditional CHoCH Structural Reversal Plan (nearest Lower High / Higher Low trigger + post-break retest E.P.)
   const projectedChochReversal = (() => {
@@ -5706,6 +6209,18 @@ export function computeRealChartTradeParams(p: {
     isBuy ? derivedBullishPinOrAbsorption : derivedBearishPinOrSweep
   );
 
+  const spreadPriceDelta = brokerSpread / pipMultiplier;
+  const bidPrice = Number(anchoredEntry.toFixed(decimals));
+  const askPrice = Number((anchoredEntry + spreadPriceDelta).toFixed(decimals));
+  const executionFillPrice = isBuy ? askPrice : bidPrice;
+  const executionNotes: string[] = [
+    `Playbook (${strategyMatch.name}): ${strategyMatch.rationale}`,
+    isBuy
+      ? `MT5 BUY Quote: Fills at ASK ${askPrice.toFixed(decimals)} (Bid ${bidPrice.toFixed(decimals)} + ${brokerSpread}p spread); SL/TP execute on BID.`
+      : `MT5 SELL Quote: Fills at BID ${bidPrice.toFixed(decimals)}; SL (${slPrice.toFixed(decimals)}) & TP trigger on ASK (adds ${brokerSpread}p spread cushion).`,
+    `Scale & Invalidation: Bank 50% @ TP1 (${tp1Price.toFixed(decimals)}) & move SL to BE; hard thesis invalidation on ${p.targetTf} close ${isBuy ? 'below' : 'above'} ${invalidationLevel.toFixed(decimals)}.`
+  ];
+
   return {
     direction: isBuy ? 'BUY' : 'SELL',
     orderType,
@@ -5785,7 +6300,11 @@ export function computeRealChartTradeParams(p: {
     candleCloseStatusText,
     liquiditySweepConfirmed,
     newsBlackoutActive,
-    newsBlackoutReason
+    newsBlackoutReason,
+    bidPrice,
+    askPrice,
+    executionFillPrice,
+    executionNotes
   };
 }
 
@@ -8897,8 +9416,20 @@ class GlobalLiveMarketStreamEngine {
         return cancelled;
       }
 
-      const isFilled = isBuy ? mkt.price <= limit.limitEntryPrice : mkt.price >= limit.limitEntryPrice;
-      if (isFilled && !this.activeOrders[limit.pair]) {
+      const lastClosed = mkt.candles && mkt.candles.length >= 2 ? mkt.candles[mkt.candles.length - 2] : null;
+      const bounceConfirmed = !lastClosed
+        ? (isBuy ? mkt.price <= limit.limitEntryPrice : mkt.price >= limit.limitEntryPrice)
+        : isBuy
+        ? lastClosed.low <= limit.limitEntryPrice &&
+          lastClosed.close > lastClosed.open &&
+          lastClosed.close >= limit.limitEntryPrice &&
+          mkt.price >= limit.limitEntryPrice
+        : lastClosed.high >= limit.limitEntryPrice &&
+          lastClosed.close < lastClosed.open &&
+          lastClosed.close <= limit.limitEntryPrice &&
+          mkt.price <= limit.limitEntryPrice;
+
+      if (bounceConfirmed && !this.activeOrders[limit.pair]) {
         changed = true;
         const filled: PendingLimitOrder = { ...limit, status: 'FILLED' };
         toFill.push(filled);

@@ -296,25 +296,113 @@ const YAHOO_PAIR_SPECS: Array<{
   { pair: 'USOIL', tvSymbol: 'TVC:USOIL', yahooSymbol: 'CL=F', decimals: 2, defaultPrice: 88.4, defaultPct: -0.35 },
 ];
 
+interface ServerPairSpecs {
+  isJpy: boolean;
+  isGold: boolean;
+  isBtc: boolean;
+  isEth: boolean;
+  isIndex: boolean;
+  isOil: boolean;
+  pipMultiplier: number;
+  pipSize: number;
+  decimals: number;
+  pipValPerStandardLot: number;
+  pipValPerMicroLot: number;
+  defaultRiskPips: number;
+  beBufferPips: number;
+}
+
+function getServerPairSpecs(pair: string): ServerPairSpecs {
+  const isJpy = pair.includes('JPY');
+  const isGold = pair.includes('XAU');
+  const isBtc = pair.includes('BTC');
+  const isEth = pair.includes('ETH');
+  const isIndex = pair === 'US30' || pair === 'NAS100' || pair === 'GER40';
+  const isOil = pair.includes('OIL');
+
+  const pipMultiplier = isJpy
+    ? 100
+    : isGold
+    ? 10
+    : isBtc || isEth || isIndex
+    ? 1
+    : isOil
+    ? 100
+    : 10000;
+  const decimals = isJpy ? 3 : isGold || isBtc || isEth || isOil ? 2 : isIndex ? 1 : 5;
+  const pipValPerStandardLot = isGold
+    ? 10.0
+    : isJpy
+    ? 6.5
+    : isBtc
+    ? 1.0
+    : isEth
+    ? 5.0
+    : isIndex
+    ? 2.0
+    : isOil
+    ? 5.0
+    : 10.0;
+  const defaultRiskPips = isJpy ? 22 : isGold ? 45 : isBtc ? 220 : isEth ? 24 : isIndex ? 55 : isOil ? 36 : 16;
+  const beBufferPips = isGold ? 5 : isBtc ? 45 : isEth ? 4 : isIndex ? 6 : isOil ? 5 : 1.5;
+
+  return {
+    isJpy,
+    isGold,
+    isBtc,
+    isEth,
+    isIndex,
+    isOil,
+    pipMultiplier,
+    pipSize: 1 / pipMultiplier,
+    decimals,
+    pipValPerStandardLot,
+    pipValPerMicroLot: pipValPerStandardLot * 0.01,
+    defaultRiskPips,
+    beBufferPips,
+  };
+}
+
+function getServerBrokerSpread(pair: string, broker?: string): number {
+  const { isJpy, isGold, isBtc, isEth, isIndex, isOil } = getServerPairSpecs(pair);
+  const b = (broker || 'fxpesa').toLowerCase();
+  if (b === 'exness') {
+    return isGold ? 1.2 : isJpy ? 0.8 : isBtc ? 15.0 : isEth ? 1.8 : isIndex ? 1.4 : isOil ? 2.8 : 0.6;
+  }
+  if (b === 'hfm') {
+    return isGold ? 2.4 : isJpy ? 1.6 : isBtc ? 30.0 : isEth ? 3.0 : isIndex ? 2.5 : isOil ? 4.0 : 1.3;
+  }
+  if (b === 'fbs') {
+    return isGold ? 2.6 : isJpy ? 1.8 : isBtc ? 35.0 : isEth ? 3.2 : isIndex ? 2.8 : isOil ? 4.5 : 1.5;
+  }
+  return isGold ? 2.2 : isJpy ? 1.4 : isBtc ? 25.0 : isEth ? 2.5 : isIndex ? 2.0 : isOil ? 3.5 : 1.1;
+}
+
 async function fetchBinanceSpotKlines(
   symbol: 'BTCUSDT' | 'ETHUSDT',
   interval: '15m' | '1h'
 ): Promise<OhlcBar[]> {
-  const limit = interval === '1h' ? 120 : 75;
+  const limit = interval === '1h' ? 420 : 520;
   const url = `https://api.binance.com/api/v3/klines?symbol=${symbol}&interval=${interval}&limit=${limit}`;
-  const res = await fetch(url, { signal: AbortSignal.timeout(1800) });
+  const res = await fetch(url, { signal: AbortSignal.timeout(2200) });
   if (!res.ok) return [];
   const rows: any = await res.json();
   if (!Array.isArray(rows)) return [];
   return rows
-    .map((r: any[]) => ({
-      time: Math.floor(Number(r[0]) / 1000),
-      open: Number(parseFloat(r[1]).toFixed(2)),
-      high: Number(parseFloat(r[2]).toFixed(2)),
-      low: Number(parseFloat(r[3]).toFixed(2)),
-      close: Number(parseFloat(r[4]).toFixed(2)),
-    }))
-    .filter((b: OhlcBar) => b.close > 0 && b.high >= b.low);
+    .map((r: any[]) => {
+      const o = Number(parseFloat(r[1]).toFixed(2));
+      const h = Number(parseFloat(r[2]).toFixed(2));
+      const l = Number(parseFloat(r[3]).toFixed(2));
+      const c = Number(parseFloat(r[4]).toFixed(2));
+      return {
+        time: Math.floor(Number(r[0]) / 1000),
+        open: o,
+        high: Math.max(o, h, l, c),
+        low: Math.min(o, h, l, c),
+        close: c,
+      };
+    })
+    .filter((b: OhlcBar) => b.open > 0 && b.close > 0 && b.high >= b.low);
 }
 
 let liveMarketsCache: CachedLiveMarketsPayload | null = null;
@@ -335,7 +423,7 @@ function formatEatNow(): string {
 async function fetchYahooChartCandles(
   yahooSymbol: string,
   interval: '15m' | '1h',
-  range: '2d' | '5d' | '1mo',
+  range: '2d' | '5d' | '1mo' | '3mo',
   decimals: number
 ): Promise<{
   regularMarketPrice?: number;
@@ -368,6 +456,7 @@ async function fetchYahooChartCandles(
   const lows: Array<number | null> = Array.isArray(quote.low) ? quote.low : [];
   const closes: Array<number | null> = Array.isArray(quote.close) ? quote.close : [];
 
+  const seenTimes = new Set<number>();
   const candles: OhlcBar[] = [];
   for (let i = 0; i < timestamps.length; i++) {
     const t = Number(timestamps[i]);
@@ -377,6 +466,7 @@ async function fetchYahooChartCandles(
     const c = closes[i];
     if (
       typeof t === 'number' &&
+      !seenTimes.has(t) &&
       typeof o === 'number' &&
       typeof h === 'number' &&
       typeof l === 'number' &&
@@ -386,15 +476,21 @@ async function fetchYahooChartCandles(
       l > 0 &&
       c > 0
     ) {
+      seenTimes.add(t);
+      const ro = Number(o.toFixed(decimals));
+      const rh = Number(h.toFixed(decimals));
+      const rl = Number(l.toFixed(decimals));
+      const rc = Number(c.toFixed(decimals));
       candles.push({
         time: t,
-        open: Number(o.toFixed(decimals)),
-        high: Number(h.toFixed(decimals)),
-        low: Number(l.toFixed(decimals)),
-        close: Number(c.toFixed(decimals)),
+        open: ro,
+        high: Math.max(ro, rh, rl, rc),
+        low: Math.min(ro, rh, rl, rc),
+        close: rc,
       });
     }
   }
+  candles.sort((a, b) => a.time - b.time);
 
   const regPrice =
     typeof meta.regularMarketPrice === 'number' && meta.regularMarketPrice > 0
@@ -440,7 +536,7 @@ async function fetchYahooChartCandles(
   return {
     regularMarketPrice: regPrice,
     previousClose,
-    candles: candles.slice(interval === '1h' ? -120 : -75),
+    candles: candles.slice(interval === '1h' ? -420 : -520),
   };
 }
 
@@ -450,20 +546,43 @@ function buildCrossCandles(
   decimals: number
 ): OhlcBar[] {
   if (!legA.length || !legB.length) return [];
-  const len = Math.min(legA.length, legB.length);
+  const mapB = new Map<number, OhlcBar>();
+  for (const b of legB) {
+    mapB.set(b.time, b);
+  }
   const out: OhlcBar[] = [];
-  for (let i = len; i > 0; i--) {
-    const a = legA[legA.length - i];
-    const b = legB[legB.length - i];
+  for (const a of legA) {
+    const b = mapB.get(a.time);
+    if (!b) continue;
+    // Avoid multiplying high*high or low*low (simultaneous inverse spikes create fake giant wicks on JPY crosses)
+    const o = a.open * b.open;
+    const c = a.close * b.close;
+    const h = Math.max(o, c, a.high * b.close, a.close * b.high, a.open * b.high, a.high * b.open);
+    const l = Math.min(o, c, a.low * b.close, a.close * b.low, a.open * b.low, a.low * b.open);
     out.push({
       time: a.time,
-      open: Number((a.open * b.open).toFixed(decimals)),
-      high: Number((a.high * b.high).toFixed(decimals)),
-      low: Number((a.low * b.low).toFixed(decimals)),
-      close: Number((a.close * b.close).toFixed(decimals)),
+      open: Number(o.toFixed(decimals)),
+      high: Number(h.toFixed(decimals)),
+      low: Number(l.toFixed(decimals)),
+      close: Number(c.toFixed(decimals)),
     });
   }
   return out;
+}
+
+function scaleCandlesToSpot(candles: OhlcBar[], targetSpot: number, decimals: number): OhlcBar[] {
+  if (!candles.length || !(targetSpot > 0)) return candles;
+  const lastClose = candles[candles.length - 1].close;
+  if (!(lastClose > 0)) return candles;
+  const ratio = targetSpot / lastClose;
+  if (Math.abs(ratio - 1) > 0.015) return candles;
+  return candles.map((c) => ({
+    time: c.time,
+    open: Number((c.open * ratio).toFixed(decimals)),
+    high: Number((c.high * ratio).toFixed(decimals)),
+    low: Number((c.low * ratio).toFixed(decimals)),
+    close: Number((c.close * ratio).toFixed(decimals)),
+  }));
 }
 
 async function aggregateAllLiveMarkets(): Promise<CachedLiveMarketsPayload> {
@@ -477,12 +596,12 @@ async function aggregateAllLiveMarkets(): Promise<CachedLiveMarketsPayload> {
   const [m15Settled, h1Settled, extraSettled] = await Promise.all([
     Promise.allSettled(
       YAHOO_PAIR_SPECS.map((spec) =>
-        fetchYahooChartCandles(spec.yahooSymbol, '15m', '2d', spec.decimals)
+        fetchYahooChartCandles(spec.yahooSymbol, '15m', '1mo', spec.decimals)
       )
     ),
     Promise.allSettled(
       YAHOO_PAIR_SPECS.map((spec) =>
-        fetchYahooChartCandles(spec.yahooSymbol, '1h', '1mo', spec.decimals)
+        fetchYahooChartCandles(spec.yahooSymbol, '1h', '3mo', spec.decimals)
       )
     ),
     Promise.allSettled([
@@ -751,14 +870,16 @@ async function aggregateAllLiveMarkets(): Promise<CachedLiveMarketsPayload> {
     if (useDerivedCross) {
       const derivedPrice = Number((gbpQ.price * jpyQ.price).toFixed(3));
       const derivedOpen = Number((gbpQ.dailyOpenPrice * jpyQ.dailyOpenPrice).toFixed(3));
-      const m15Cross = patchCandleTailWithSpot(
-        gj.m15Candles.length >= 15 ? gj.m15Candles : buildCrossCandles(gbpQ.m15Candles, jpyQ.m15Candles, 3),
-        derivedPrice
-      );
-      const h1Cross = patchCandleTailWithSpot(
-        gj.h1Candles.length >= 15 ? gj.h1Candles : buildCrossCandles(gbpQ.h1Candles, jpyQ.h1Candles, 3),
-        derivedPrice
-      );
+      const m15Base =
+        gj.m15Candles.length >= 15
+          ? scaleCandlesToSpot(gj.m15Candles, derivedPrice, 3)
+          : buildCrossCandles(gbpQ.m15Candles, jpyQ.m15Candles, 3);
+      const h1Base =
+        gj.h1Candles.length >= 15
+          ? scaleCandlesToSpot(gj.h1Candles, derivedPrice, 3)
+          : buildCrossCandles(gbpQ.h1Candles, jpyQ.h1Candles, 3);
+      const m15Cross = patchCandleTailWithSpot(m15Base, derivedPrice);
+      const h1Cross = patchCandleTailWithSpot(h1Base, derivedPrice);
       quotes['GBP/JPY'] = {
         pair: 'GBP/JPY',
         tvSymbol: 'FX:GBPJPY',
@@ -785,14 +906,16 @@ async function aggregateAllLiveMarkets(): Promise<CachedLiveMarketsPayload> {
     if (useDerivedCross) {
       const derivedPrice = Number((eurQ.price * jpyQ.price).toFixed(3));
       const derivedOpen = Number((eurQ.dailyOpenPrice * jpyQ.dailyOpenPrice).toFixed(3));
-      const m15Cross = patchCandleTailWithSpot(
-        ej.m15Candles.length >= 15 ? ej.m15Candles : buildCrossCandles(eurQ.m15Candles, jpyQ.m15Candles, 3),
-        derivedPrice
-      );
-      const h1Cross = patchCandleTailWithSpot(
-        ej.h1Candles.length >= 15 ? ej.h1Candles : buildCrossCandles(eurQ.h1Candles, jpyQ.h1Candles, 3),
-        derivedPrice
-      );
+      const m15Base =
+        ej.m15Candles.length >= 15
+          ? scaleCandlesToSpot(ej.m15Candles, derivedPrice, 3)
+          : buildCrossCandles(eurQ.m15Candles, jpyQ.m15Candles, 3);
+      const h1Base =
+        ej.h1Candles.length >= 15
+          ? scaleCandlesToSpot(ej.h1Candles, derivedPrice, 3)
+          : buildCrossCandles(eurQ.h1Candles, jpyQ.h1Candles, 3);
+      const m15Cross = patchCandleTailWithSpot(m15Base, derivedPrice);
+      const h1Cross = patchCandleTailWithSpot(h1Base, derivedPrice);
       quotes['EUR/JPY'] = {
         pair: 'EUR/JPY',
         tvSymbol: 'FX:EURJPY',
@@ -1050,9 +1173,10 @@ function buildDeterministicSuperNote(body: SuperAnalysisRequest) {
       ? rawProvidedPrice
       : defaultPairPrice;
 
-  const pipSize = isJpy ? 0.01 : isGold ? 0.1 : isBtc ? 1.0 : isEth ? 0.5 : isIndex ? 1.0 : isOil ? 0.05 : 0.0001;
-  const decimals = isJpy ? 3 : isGold ? 2 : isBtc ? 2 : isEth ? 2 : isIndex ? 1 : isOil ? 2 : 5;
-  const riskPips = isJpy ? 22 : isGold ? 45 : isBtc ? 160 : isEth ? 40 : isIndex ? 50 : isOil ? 30 : 20;
+  const serverSpecs = getServerPairSpecs(pair);
+  const pipSize = serverSpecs.pipSize;
+  const decimals = serverSpecs.decimals;
+  const riskPips = serverSpecs.defaultRiskPips;
   const sign = dir === 'BUY' ? 1 : -1;
 
   const ema20 = Number((body.ema20 ?? price - sign * pipSize * 4).toFixed(decimals));
@@ -1256,14 +1380,9 @@ function buildDeterministicPositionCoach(body: PositionCoachRequest) {
   const pair = body.pair || 'USD/CAD';
   const direction = body.direction === 'SELL' ? 'SELL' : 'BUY';
   const isBuy = direction === 'BUY';
-  const isJpy = pair.includes('JPY');
-  const isGold = pair.includes('XAU');
-  const isBtc = pair.includes('BTC');
-  const isEth = pair.includes('ETH');
-  const isIndex = pair === 'US30' || pair === 'NAS100' || pair === 'GER40';
-  const isOil = pair.includes('OIL');
-  const decimals = isJpy ? 3 : isGold || isBtc || isEth || isOil ? 2 : isIndex ? 1 : 5;
-  const pipMultiplier = isJpy ? 100 : isGold ? 10 : isBtc || isIndex ? 1 : isEth ? 2 : isOil ? 20 : 10000;
+  const specs = getServerPairSpecs(pair);
+  const { isGold, isBtc, decimals, pipMultiplier, pipValPerMicroLot } = specs;
+  const spreadPips = getServerBrokerSpread(pair, body.broker);
 
   const entry = Number(body.entryPrice || 1.39485);
   const rawLive = body.livePrice ?? body.currentPrice;
@@ -1274,11 +1393,13 @@ function buildDeterministicPositionCoach(body: PositionCoachRequest) {
   const ema50 = Number(body.ema50 || live);
   const rsi = Number(body.rsi ?? 50);
   const atrPips = Math.max(8, Number(body.atrPips ?? (isGold ? 35 : isBtc ? 160 : 18)));
+  const rawSignedPips = ((isBuy ? live - entry : entry - live) * pipMultiplier) - spreadPips;
   const floatingPips = Number(
-    body.floatingPips ??
-      Number(((isBuy ? live - entry : entry - live) * pipMultiplier).toFixed(1))
+    body.floatingPips ?? Number(rawSignedPips.toFixed(1))
   );
-  const netUsd = Number(body.netProfitUsd ?? (floatingPips * 0.1 - 0.11).toFixed(2));
+  const netUsd = Number(
+    body.netProfitUsd ?? (floatingPips * pipValPerMicroLot).toFixed(2)
+  );
   const netKes = Number(body.netProfitKes ?? Math.round(netUsd * 130));
   const h1Trend = body.h1TrendDirection || (ema20 >= ema50 ? 'UPTREND' : 'DOWNTREND');
   const dxy = Number(body.dxyPressurePct ?? 0);
@@ -1325,11 +1446,12 @@ function buildDeterministicPositionCoach(body: PositionCoachRequest) {
     };
   }
 
-  if (floatingPips >= 7) {
+  if (floatingPips >= Math.max(7, spreadPips * 1.8)) {
+    const safeBeBufferPips = Math.max(specs.beBufferPips, spreadPips + 0.5);
     const beSl = Number(
       (isBuy
-        ? Math.max(sl, entry + (isGold ? 6 : 1.5) / pipMultiplier)
-        : Math.min(sl, entry - (isGold ? 6 : 1.5) / pipMultiplier)
+        ? Math.max(sl, entry + safeBeBufferPips / pipMultiplier)
+        : Math.min(sl, entry - safeBeBufferPips / pipMultiplier)
       ).toFixed(decimals)
     );
     return {
@@ -1458,7 +1580,7 @@ function buildDeterministicDeepVerify(body: DeepVerifyRequest) {
         },
         {
           id: 'RR_AND_TP_VALID',
-          label: 'TP Targets & R:R >= 1:1.8 Valid',
+          label: 'TP Targets & R:R >= 1:1.5 Valid',
           passed: isBuy ? livePrice < tp1 && tp1 < tp2 : livePrice > tp1 && tp1 > tp2,
           detail: `TP1 ${tp1} -> TP2 ${tp2} (${body.riskReward || '1:2.4'})`,
         },
@@ -1822,24 +1944,44 @@ async function startServer() {
 
     try {
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 4500);
-      const ffRes = await fetch('https://nfs.faireconomy.media/ff_calendar_thisweek.json', {
-        signal: controller.signal,
-        headers: { 'User-Agent': 'PivotFX-Market-Engine/1.0' }
-      });
+      const timeoutId = setTimeout(() => controller.abort(), 5000);
+      const [thisWeekRes, nextWeekRes] = await Promise.allSettled([
+        fetch('https://nfs.faireconomy.media/ff_calendar_thisweek.json', {
+          signal: controller.signal,
+          headers: { 'User-Agent': 'PivotFX-Market-Engine/1.0' }
+        }),
+        fetch('https://nfs.faireconomy.media/ff_calendar_nextweek.json', {
+          signal: controller.signal,
+          headers: { 'User-Agent': 'PivotFX-Market-Engine/1.0' }
+        })
+      ]);
       clearTimeout(timeoutId);
 
-      if (ffRes.ok) {
-        const rawJson = (await ffRes.json()) as Array<{
-          title?: string;
-          country?: string;
-          date?: string;
-          impact?: string;
-          forecast?: string;
-          previous?: string;
-        }>;
+      type FfRawEvent = {
+        title?: string;
+        country?: string;
+        date?: string;
+        impact?: string;
+        forecast?: string;
+        previous?: string;
+      };
+      const rawEvents: FfRawEvent[] = [];
+      for (const feedRes of [thisWeekRes, nextWeekRes]) {
+        if (feedRes.status === 'fulfilled' && feedRes.value.ok) {
+          const payload = (await feedRes.value.json()) as FfRawEvent[];
+          if (Array.isArray(payload)) {
+            rawEvents.push(...payload);
+          }
+        }
+      }
+
+      if (rawEvents.length > 0) {
         const trackedCurrencies = new Set(['USD', 'EUR', 'GBP', 'JPY', 'CHF', 'CAD', 'AUD', 'XAU']);
-        const parsed = (Array.isArray(rawJson) ? rawJson : [])
+        const utcDay = new Date(nowMs).getUTCDay();
+        const horizonHours = utcDay === 0 || utcDay === 6 ? 96 : 72;
+        const seenKeys = new Set<string>();
+
+        const parsed = rawEvents
           .filter((item) => {
             const ccy = String(item.country || '').toUpperCase();
             const imp = String(item.impact || '').toLowerCase();
@@ -1860,7 +2002,15 @@ async function startServer() {
               tradingDirective: `NEWS SHIELD (${ccy}): Blackout -15m to +15m around release.${forecastNote}`
             };
           })
-          .filter((ev) => ev.timestampMs >= nowMs - 4 * 3600_000 && ev.timestampMs <= nowMs + 72 * 3600_000)
+          .filter((ev) => {
+            if (ev.timestampMs < nowMs - 4 * 3600_000 || ev.timestampMs > nowMs + horizonHours * 3600_000) {
+              return false;
+            }
+            const dedupeKey = `${ev.currency}|${ev.name}|${ev.timestampMs}`;
+            if (seenKeys.has(dedupeKey)) return false;
+            seenKeys.add(dedupeKey);
+            return true;
+          })
           .sort((a, b) => a.timestampMs - b.timestampMs)
           .slice(0, 16);
 
@@ -2159,7 +2309,7 @@ async function startServer() {
         contents: prompt,
         config: {
           systemInstruction:
-            'You are a Chief Quantitative Market Structure & Institutional Execution Auditor (Smart Money Concepts: BOS/CHoCH, Liquidity Sweeps, FVG/OTE retracements, Floor Pivots, Z-Score volatility, ADX/MACD confluence). Output strict JSON matching the schema. Be ruthlessly honest: never confirm a weak/chop/counter-BOS setup. When issuing refinedEp/refinedSl/refinedTp1/refinedTp2, ensure mathematically valid MT4 order hierarchy with >= 1:1.8 R:R.',
+            'You are a Chief Quantitative Market Structure & Institutional Execution Auditor (Smart Money Concepts: BOS/CHoCH, Liquidity Sweeps, FVG/OTE retracements, Floor Pivots, Z-Score volatility, ADX/MACD confluence). Output strict JSON matching the schema. Be ruthlessly honest: never confirm a weak/chop/counter-BOS setup. When issuing refinedEp/refinedSl/refinedTp1/refinedTp2, ensure mathematically valid MT4 order hierarchy with >= 1:1.5 R:R.',
           thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
           responseMimeType: 'application/json',
           responseSchema: {
@@ -2287,18 +2437,7 @@ async function startServer() {
               : tp2R < tp1R && tp1R < ep && ep < slR;
             const riskD = Math.abs(ep - slR);
             const rewardD = Math.abs(tp2R - ep);
-            const pipMult =
-              baseline.pair.includes('JPY') || baseline.pair === 'USOIL'
-                ? 100
-                : baseline.pair === 'XAU/USD'
-                ? 10
-                : baseline.pair === 'US30' ||
-                  baseline.pair === 'NAS100' ||
-                  baseline.pair === 'GER40' ||
-                  baseline.pair.includes('BTC') ||
-                  baseline.pair.includes('ETH')
-                ? 1
-                : 10000;
+            const pipMult = getServerPairSpecs(baseline.pair).pipMultiplier;
             const atrInPrice = Math.max(0, Number(body.atrPips || 0)) / Math.max(1, pipMult);
             const minAtrProtectedRisk = atrInPrice > 0 ? atrInPrice * 1.45 : 0;
             if (geometryOk && riskD > 0 && riskD >= minAtrProtectedRisk && rewardD / riskD >= 1.5) {

@@ -148,6 +148,7 @@ export const TradingViewEmbedWidget: React.FC<TradingViewEmbedWidgetProps> = ({
     rsi: reEvalTv ? reEvalTv.rsi : marketItem?.rsi ?? 50,
     atrPips: activeAtr,
     candles: activeCandles,
+    h1Candles: marketItem?.h1Candles,
     swingLow: reEvalTv ? reEvalTv.swingLow : swings.swingLow,
     swingHigh: reEvalTv ? reEvalTv.swingHigh : swings.swingHigh,
     macro: liveMacro,
@@ -583,7 +584,8 @@ BOS: ${tvBosAnalysis.structureSummary}`;
                     </span>
                     {computed.liveBacktest && computed.liveBacktest.sampleTrades > 0 && (
                       <span className="text-[#00C261]">
-                        {computed.liveBacktest.tp1WinRatePct}% TP1 · {computed.liveBacktest.netExpectancyR >= 0 ? '+' : ''}
+                        {computed.liveBacktest.tp1WinRatePct}% TP1 (n={computed.liveBacktest.sampleTrades}) ·{' '}
+                        {computed.liveBacktest.netExpectancyR >= 0 ? '+' : ''}
                         {computed.liveBacktest.netExpectancyR.toFixed(2)}R/trade (PF {computed.liveBacktest.profitFactor.toFixed(2)})
                       </span>
                     )}

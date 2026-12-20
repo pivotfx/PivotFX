@@ -218,6 +218,7 @@ export const LessonExpoundedMastery: React.FC<LessonExpoundedMasteryProps> = ({
       rsi: liveMatch?.rsi,
       atrPips: liveMatch?.atrPips,
       candles: liveMatch?.candles,
+      h1Candles: liveMatch?.h1Candles,
       h1TrendDirection: liveMatch?.h1TrendDirection,
       bosAnalysis: liveMatch?.bosAnalysis,
       riskConfig: liveRiskCfg,
@@ -287,6 +288,12 @@ export const LessonExpoundedMastery: React.FC<LessonExpoundedMasteryProps> = ({
     }
   }, [expounded.liveMatch?.price, userEditedPrice]);
 
+  const practiceBars =
+    (practiceTf === 'H1' || practiceTf === 'H4' || practiceTf === 'D1') &&
+    expounded.liveMatch?.h1Candles &&
+    expounded.liveMatch.h1Candles.length >= 45
+      ? expounded.liveMatch.h1Candles
+      : expounded.liveMatch?.candles;
   const practiceComputed = computeRealChartTradeParams({
     targetPair: expounded.pair,
     targetTf: practiceTf,
@@ -296,7 +303,8 @@ export const LessonExpoundedMastery: React.FC<LessonExpoundedMasteryProps> = ({
     ema50: expounded.liveMatch?.ema50,
     rsi: expounded.liveMatch?.rsi,
     atrPips: expounded.liveMatch?.atrPips,
-    candles: expounded.liveMatch?.candles,
+    candles: practiceBars,
+    h1Candles: expounded.liveMatch?.h1Candles,
     h1TrendDirection: expounded.liveMatch?.h1TrendDirection,
     bosAnalysis: expounded.liveMatch?.bosAnalysis,
     biasOverride: practiceDir,
@@ -649,7 +657,7 @@ Validation: ${practiceComputed.mt4SafetyProof}`;
               </span>
               {practiceComputed.liveBacktest && practiceComputed.liveBacktest.sampleTrades > 0 && (
                 <span className="font-mono font-bold text-[#00C261] tabular-nums">
-                  {practiceComputed.liveBacktest.tp1WinRatePct}% TP1 Rate ·{' '}
+                  {practiceComputed.liveBacktest.tp1WinRatePct}% TP1 (n={practiceComputed.liveBacktest.sampleTrades}) ·{' '}
                   {practiceComputed.liveBacktest.netExpectancyR >= 0 ? '+' : ''}
                   {practiceComputed.liveBacktest.netExpectancyR.toFixed(2)}R/trade (PF{' '}
                   {practiceComputed.liveBacktest.profitFactor.toFixed(2)})
