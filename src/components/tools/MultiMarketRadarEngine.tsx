@@ -267,6 +267,42 @@ export const MultiMarketRadarEngine: React.FC<MultiMarketRadarEngineProps> = ({
     globalLiveStream.setSelectedPair(null);
   };
 
+  useEffect(() => {
+    if (!selectedPair) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName?.toUpperCase();
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) {
+        return;
+      }
+      if (showConfluenceModal || showDrawdownModal || showNewsModal || showJournalModal) {
+        return;
+      }
+      if (e.key === 'Escape') {
+        handleClosePairCard();
+      } else if (e.key === 'ArrowRight' && markets.length > 1) {
+        const idx = Math.max(0, markets.findIndex((m) => m.pair === selectedPair));
+        const next = markets[(idx + 1) % markets.length];
+        if (next) handleOpenPairCard(next.pair);
+      } else if (e.key === 'ArrowLeft' && markets.length > 1) {
+        const idx = Math.max(0, markets.findIndex((m) => m.pair === selectedPair));
+        const prev = markets[(idx - 1 + markets.length) % markets.length];
+        if (prev) handleOpenPairCard(prev.pair);
+      } else if ((e.key === 'f' || e.key === 'F') && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        handleToggleFocusMode();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [
+    selectedPair,
+    markets,
+    showConfluenceModal,
+    showDrawdownModal,
+    showNewsModal,
+    showJournalModal
+  ]);
+
   const playRadarBeep = (freq = 1050) => {
     try {
       const audioCtx = new (window.AudioContext || (window as any).webkitAudioContext)();
@@ -1246,6 +1282,10 @@ input double   MaxRiskUsdPerTrade  = ${computed.actualRiskUsd.toFixed(2)};`;
                     {focusMode ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
                     <span>{focusMode ? 'Full Desk' : 'Focus Mode'}</span>
                   </button>
+
+                  <span className="hidden xl:inline-flex items-center text-[10px] font-mono text-slate-500 px-1.5 whitespace-nowrap">
+                    Esc · ←/→ · F
+                  </span>
                 </div>
 
                 <div className="flex items-center gap-1.5 flex-wrap">
@@ -2205,10 +2245,17 @@ input double   MaxRiskUsdPerTrade  = ${computed.actualRiskUsd.toFixed(2)};`;
 
           {/* #1 Live Top % Leader Quick Strip */}
           {topLeader && (() => {
-            const topSwings = computeCandleSwingLevels(topLeader.candles);
+            const topTf = customTfs[topLeader.pair] || 'H1';
+            const topBars =
+              (topTf === 'H1' || topTf === 'H4' || topTf === 'D1') &&
+              topLeader.h1Candles &&
+              topLeader.h1Candles.length >= 45
+                ? topLeader.h1Candles
+                : topLeader.candles;
+            const topSwings = computeCandleSwingLevels(topBars);
             const topComputed = computeRealChartTradeParams({
               targetPair: topLeader.pair,
-              targetTf: customTfs[topLeader.pair] || topLeader.recommendedTf,
+              targetTf: topTf,
               targetBroker: selectedBroker,
               price: topLeader.price,
               keyLevel: topLeader.keyLevel,
@@ -2216,7 +2263,8 @@ input double   MaxRiskUsdPerTrade  = ${computed.actualRiskUsd.toFixed(2)};`;
               ema50: topLeader.ema50,
               rsi: topLeader.rsi,
               atrPips: topLeader.atrPips,
-              candles: topLeader.candles,
+              candles: topBars,
+              h1Candles: topLeader.h1Candles,
               swingLow: topSwings.swingLow,
               swingHigh: topSwings.swingHigh,
               change24hPct: topLeader.change24hPct,

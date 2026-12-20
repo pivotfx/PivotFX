@@ -214,6 +214,8 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
       ema50,
       rsi,
       atrPips: candleEval.atrPips,
+      candles: candleEval.candles,
+      h1Candles: liveMatch?.h1Candles,
       swingLow: swings.swingLow,
       swingHigh: swings.swingHigh,
       change24hPct: liveMatch?.change24hPct,

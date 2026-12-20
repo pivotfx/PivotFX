@@ -1079,7 +1079,7 @@ Step 4: Now you know your SL is exactly 25 pips -> Input 25 pips into Lot Size C
 With Magnet Mode Enabled (Ctrl/Cmd Key):
    Cursor automatically SNAPS to exact OHLC tick:
    High: 1.08532  │  Low: 1.08410  │  Close: 1.08490
-   Zero Discrepancy! Precision order placement guaranteed!`
+   Zero Discrepancy! Exact OHLC tick snapping enabled!`
         },
         realWorldExample: {
           pair: 'USD/JPY H1',
@@ -1251,7 +1251,7 @@ With Magnet Mode Enabled (Ctrl/Cmd Key):
       'Master ICT/SMC 4: Market Structure Shift (MSS) with Displacement vs CHoCH',
       'Master ICT/SMC 5: Optimal Trade Entry (OTE 62%-79%) & London/NY Killzones',
       'Master CRT: Candle Range Theory (CRH/CRL Purge, 50% Equilibrium & Reclaim)',
-      'Execute multi-target partial scale-outs with guaranteed risk-free breakeven rules'
+      'Execute multi-target partial scale-outs with disciplined breakeven rules'
     ],
     lessons: [
       {
@@ -1673,7 +1673,7 @@ Professional Structural Stop Loss:
         levelTag: 'Advanced',
         duration: '20 mins',
         summary: 'Lock in profits systematically: Scaling out 50% at 1:2 RRR, moving to breakeven, and trailing runners for 1:5+ windfalls.',
-        concept: 'Entering a trade is only 20% of the game; trade management determines whether you achieve long-term profitability. Professional prop firm traders rarely hold 100% of their position to an ambitious target. They utilize a multi-target scale-out model: when price reaches 1:2 RRR, they close 50% of the position, bank guaranteed cash, and move the stop loss to Breakeven. The remaining 50% position is a "free trade" that trails behind structural swing points.',
+        concept: 'Entering a trade is only 20% of the game; trade management determines whether you achieve long-term profitability. Professional prop firm traders rarely hold 100% of their position to an ambitious target. They utilize a multi-target scale-out model: when price reaches Target 1, they close 50% of the position, bank realized profit, and move the stop loss to Breakeven. The remaining 50% position trails behind structural swing points.',
         bulletPoints: [
           'Target 1 (50% Volume): Bank profit at 1:2 RRR or the nearest opposing liquidity pool.',
           'Breakeven Shift: Immediately move stop loss to Entry Price once Target 1 is secured.',
@@ -2189,7 +2189,7 @@ Step 4 (16:00 - 16:30 EAT): Algorithmic Delivery & Take Profit
           'Bullish Breaker Block: Price makes a Lower Low sweeping Sell-Side Liquidity (SSL) off a bearish down-close OB, then rallies cleanly above that OB high — pullback to the flipped OB triggers BUY.',
           'Mitigation Block vs Breaker Block: A Breaker sweeps a prior extreme high/low first; a Mitigation Block fails to make a new extreme before breaking structure (lower urgency, wait for M15/M5 FVG confirmation).',
           'Inversion FVG (IFVG): When an opposing FVG is closed completely past by a displacement candle, treat the violated FVG midpoint as a flip zone supporting the new direction.',
-          'Execution Filter: Confirm H1 structure + BOS/CHoCH agreement before fading any zone; place Stop Loss behind the Breaker extreme wick + 1.0x ATR + Broker Spread.'
+          'Execution Filter: Confirm H1 structure + BOS/CHoCH agreement before fading any zone; place Stop Loss behind the Breaker extreme wick + 2.0x ATR + Broker Spread.'
         ],
         illustration: {
           type: 'diagram',
