@@ -106,7 +106,7 @@ export const BROKERS: BrokerInfo[] = [
     ],
     cons: [
       'Not CMA licensed in Kenya (regulated by FSCA South Africa and CySEC Europe)',
-      'Unlimited leverage requires discipline: strictly obey the Gilgil $2 capital shield rule'
+      'Unlimited leverage requires discipline: strictly obey the $2 capital shield rule'
     ],
     bestFor: 'High-speed algorithmic EA execution, scalpers needing ultra-raw spreads and instant M-Pesa.',
     demoUrl: 'https://www.exness.com/',
@@ -132,12 +132,12 @@ export const PAIRS_PRESETS: Record<CurrencyPair, { defaultPrice: number; pipDeci
   'USOIL': { defaultPrice: 88.60, pipDecimals: 2, pipValueKes: 130 },
 };
 
-// Gilgil Historical Case Studies (Calibrated to Contemporary Market Benchmarks)
+// Historical Case Studies (Calibrated to Contemporary Market Benchmarks)
 export const HISTORICAL_GILGIL_CASES = {
   towerLoss: {
     symbol: 'GBP/USD (1.35450 Trap) / XAU/USD Parabolic Spike',
     price: 1.35450,
-    date: 'Gilgil Live Trading Session — The Turning Point',
+    date: 'Live Trading Session — The Turning Point',
     description: 'Entered LONG at 1.35450 after 4 consecutive green M15 candles. Price was 42 pips above the 20 EMA (1.35030) and 68 pips above 50 EMA (1.34770). RSI was 83.2 (severe overbought divergence). No stop loss was set, and the position was oversized above 0.01 micro lot. A brutal Tower Top reversal wick formed within 15 minutes, cascading down 70+ pips toward 1.34720.',
     lesson: 'NEVER chase candles extended far away from the 20 EMA when RSI is > 75. Always verify live chart price and place Stop Loss on the valid MT4 side.',
   },
@@ -145,7 +145,7 @@ export const HISTORICAL_GILGIL_CASES = {
     symbol: 'GBP/USD (1.35100 Short) / XAU/USD Pullback',
     price: 1.35100,
     exitPrice: 1.34780,
-    date: 'Gilgil Live Trading Session — The Disciplined Execution',
+    date: 'Live Trading Session — The Disciplined Execution',
     description: 'Patiently waited for the Tower Top exhaustion to confirm at 1.35450. Price printed a long upper rejection pinbar, closed below the 20 EMA (1.35180) on M15, with RSI resetting below 50. Executed SELL at 1.35100 with a strict $2 risk stop loss above structure at 1.35260 (SL > Entry for Sell) and Take Profit at 1.34780 (TP < Entry). Clean +32.0 pips (+2.0R return).',
     lesson: 'Wait for the Tower to exhaust and confirm the 20 EMA break. Keep SL > Entry on Sells and SL < Entry on Buys so MT4 executes cleanly with $2.00 max risk.',
   }
@@ -165,7 +165,7 @@ export const SAMPLE_INITIAL_JOURNAL: JournalTrade[] = [
     riskUsd: 2.00,
     pnlUsd: 7.20,
     status: 'WON',
-    notes: 'Classic Gilgil setup on GBP/USD. M15 upper wick rejection at 1.35450, crossed below 20 EMA, RSI was 62 turning down. Took profit at 1.34780 support.'
+    notes: 'Classic liquidity setup on GBP/USD. M15 upper wick rejection at 1.35450, crossed below 20 EMA, RSI was 62 turning down. Took profit at 1.34780 support.'
   },
   {
     id: 'tr-02',
@@ -285,7 +285,7 @@ export const MASTERCLASS_LESSONS: MasterclassLesson[] = [
       'Placing an order requires setting your Volume (Lot Size). 0.01 is a micro lot (1,000 units of currency). On EUR/USD, 0.01 lot means each pip movement is worth approximately $0.10 (around 13 KES).',
       'When depositing with FXPesa in Kenya, use their official Lipa Na M-Pesa Paybill. Enter your MT4/MT5 account number as the account reference. Funds reflect automatically in your MT4 terminal balance within seconds.'
     ],
-    realTimeNote: 'Tip from Gilgil: Always verify the server name in MT4 search! For FXPesa demo, search "EGM-Demo" or "FXPesa-Demo".',
+    realTimeNote: 'Tip Desk Note: Always verify the server name in MT4 search! For FXPesa demo, search "EGM-Demo" or "FXPesa-Demo".',
     chartIllustrationType: 'candlestick_anatomy',
     samplesAndCases: [
       {
@@ -327,7 +327,7 @@ export const MASTERCLASS_LESSONS: MasterclassLesson[] = [
       'Every candlestick represents price action over a fixed timeframe (e.g., M15 = 15 minutes). A candle has a body (distance between open and close) and wicks/shadows (highest and lowest price touched).',
       'A Pinbar (Pinocchio bar) has a very small body and a long tail/wick protruding out that is at least 2x or 3x the body size.',
       'A long UPPER wick shows that buyers tried pushing price higher, but aggressive institutional sellers stepped in and slammed price back down. This is a bearish rejection.',
-      'A long LOWER wick shows sellers tried pushing down, but buyers defended support aggressively. In Gilgil, we look for these pinbars at key EMA inflection points.'
+      'A long LOWER wick shows sellers tried pushing down, but buyers defended support aggressively. We look for these pinbars at key EMA inflection points.'
     ],
     realTimeNote: 'Candlestick psychology: Wicks are where transactions were rejected. Bodies are where agreement happened.',
     chartIllustrationType: 'pinbar_tower',
@@ -439,7 +439,7 @@ export const MASTERCLASS_LESSONS: MasterclassLesson[] = [
       toolTarget: 'tradingview'
     },
     liveMarketExample: 'On GBP/USD (1.34998) H1 chart, notice how price bounces off the 20 EMA repeatedly during strong London session runs.',
-    homework: 'Add EMA 20 (Cyan) and EMA 50 (Orange) to your MT4 chart. Highlight three instances where price bounced off the 20 EMA.',
+    homework: 'Add EMA 20 and EMA 50 to your chart. Highlight three instances where price bounced off the 20 EMA.',
     quiz: {
       question: 'What is the "Value Zone" in the PivotFX 20/50 system?',
       options: [
@@ -457,17 +457,17 @@ export const MASTERCLASS_LESSONS: MasterclassLesson[] = [
     belt: 'blue',
     levelTag: 'Intermediate',
     number: '06',
-    title: 'RSI Momentum & The Gilgil GBP/USD 1.35100 Case Study',
+    title: 'RSI Momentum & The GBP/USD 1.35100 Case Study',
     duration: '15 mins',
     summary: 'Deconstructing the 1.35450 FOMO breakout trap vs the disciplined 1.35100 to 1.34780 short reversal win.',
     learningObjectives: [
-      'Deconstruct why buying at 1.35450 (or chasing XAU/USD at highs without SL) blew accounts in Gilgil.',
+      'Deconstruct why buying at 1.35450 (or chasing XAU/USD at highs without SL) blew accounts at the desk.',
       'Master the 3-step breakdown formula of the 1.35100 winning reversal.',
       'Detect RSI divergence when price makes equal highs but RSI forms lower highs.'
     ],
     content: [
       'The Relative Strength Index (RSI 14) measures the velocity and magnitude of price changes. Conventional textbooks say "buy at 30 and sell at 70". In real markets, strong trends can stay above 70 for hours.',
-      'In Gilgil, traders learned this the hard way: Buying GBP/USD at 1.35450 because "the breakout looked massive" caused a painful loss because price was already overstretched 35 pips above the 20 EMA and RSI was at 83 with bearish divergence.',
+      'At the desk, traders learned this the hard way: Buying GBP/USD at 1.35450 because "the breakout looked massive" caused a painful loss because price was already overstretched 35 pips above the 20 EMA and RSI was at 83 with bearish divergence.',
       'How the 1.35100 win was executed: We waited for price to reject the tower top, saw RSI peak at 75.8 and drop back through 60, and waited for the M15 candle to close below the 20 EMA.',
       'Entry was struck at 1.35100 with a 15-pip stop loss at 1.35250 ($1.50 risk). Price dropped smoothly to the 50 EMA support at 1.34780, banking +32.0 pips. Patience beats FOMO every single day.'
     ],
@@ -615,7 +615,7 @@ export const MASTERCLASS_LESSONS: MasterclassLesson[] = [
     content: [
       'Every night at 00:00 server time (12:00 AM / 1:00 AM EAT), global interbank trading desks close their daily books and settle interest swaps.',
       'During this 15-to-30-minute window, market liquidity drops near zero. Brokers widen spreads from 1.2 pips to 6, 8, or even 15 pips on major pairs.',
-      'If your Stop Loss is tight (e.g. 10 pips), the artificially widened spread can trigger your stop loss even if the chart candle never reached your price! In Gilgil, we call this the "Midnight Ghost Stop".',
+      'If your Stop Loss is tight (e.g. 10 pips), the artificially widened spread can trigger your stop loss even if the chart candle never reached your price! We call this the "Midnight Ghost Stop".',
       'Protection protocol: Never enter new trades between 11:45 PM and 12:30 AM EAT. If holding swing positions overnight, ensure your stop loss is buffered by at least 15 pips above normal spread.'
     ],
     realTimeNote: 'Reality Check: CMA regulation protects FXPesa clients against unauthorized balance deductions, but interbank spread widening is an unavoidable market-wide reality.',
@@ -718,7 +718,7 @@ export const MASTERCLASS_LESSONS: MasterclassLesson[] = [
       'You are legally permitted to share EDUCATIONAL research, market analysis, and teach charting tools — exactly what PivotFX Lab does as an unregistered educational project.',
       'Always disclose clearly: Trading forex involves substantial risk, 70-80% of retail traders lose money, past performance is no guarantee of future returns, and recommend CMA-licensed brokers like FXPesa.'
     ],
-    realTimeNote: 'Gilgil Code of Honor: We teach how to fish. We never sell fake "guaranteed" signals, and we never touch another person\'s money.',
+    realTimeNote: 'Desk Code of Honor: We teach how to fish. We never sell fake "guaranteed" signals, and we never touch another person\'s money.',
     chartIllustrationType: 'spread_trap',
     samplesAndCases: [
       {
@@ -786,7 +786,7 @@ export const MASTERCLASS_LESSONS: MasterclassLesson[] = [
         title: 'The GBP/USD 1.35450 BSL Purge Trap',
         type: 'loss_case',
         description: 'Retail traders bought the breakout at 1.35450 as price pierced the Asian high. Banks swept 8 pips of BSL and dumped 65 pips straight down.',
-        mathSnippet: 'Retail Loss: Bought 1.35450 -> Stopped out at 1.35250 (-20.0 pips). With the Gilgil $2 rule on 0.01 lot, loss is capped at $2.00 instead of -$306.',
+        mathSnippet: 'Retail Loss: Bought 1.35450 -> Stopped out at 1.35250 (-20.0 pips). With the $2 rule on 0.01 lot, loss is capped at $2.00 instead of -$306.',
         takeaway: 'Never buy breakouts of clean double tops. Assume the first breakout is a liquidity sweep until proven by a displacement retest.'
       },
       {
@@ -834,7 +834,7 @@ export const MASTERCLASS_LESSONS: MasterclassLesson[] = [
       'The interbank pricing algorithm is programmed to offer balanced two-sided auction pricing. When aggressive institutional volume enters the market, price displaces rapidly across several tick increments, leaving a one-sided imbalance where only buyers or only sellers participated.',
       'This creates a 3-Candle Fair Value Gap (FVG): Candle 1 (preceding baseline), Candle 2 (large displacement candle), and Candle 3 (following candle). In a Bullish FVG, the low of Candle 3 does NOT overlap the high of Candle 1. The empty price void between them is the FVG.',
       'Consequent Encroachment (C.E.) is the exact 50% mathematical midpoint of the FVG. Algorithms will systematically reprice back to the C.E. level to rebalance liquidity. When price taps C.E., institutional limit orders are filled and price expands violently toward the next liquidity draw.',
-      'In Gilgil, we NEVER chase the giant green candle 2! We patiently drop a Buy Limit order at the 50% Consequent Encroachment with our stop loss comfortably sheltered behind Candle 1.'
+      'We NEVER chase the giant green candle 2! We patiently drop a Buy Limit order at the 50% Consequent Encroachment with our stop loss comfortably sheltered behind Candle 1.'
     ],
     realTimeNote: 'Golden ICT Rule: Never chase the impulse candle. The Fair Value Gap is the magnet that pulls price back for your entry.',
     chartIllustrationType: 'fvg_imbalance',
@@ -1067,7 +1067,7 @@ export const MASTERCLASS_LESSONS: MasterclassLesson[] = [
       'Master the Power of 3 (AMD): Accumulation, Manipulation, Distribution.',
       'Predict whether the Daily candle will be a Bullish Expansion or Bearish Expansion.',
       'Use the Long/Short Position Tool on TradingView to calculate precise 1:3 R:R setups.',
-      'Synthesize ICT with the Gilgil $2 rule to build a scalable prop firm strategy.'
+      'Synthesize ICT with the $2 rule to build a scalable prop firm strategy.'
     ],
     content: [
       'Every candlestick has 4 values: Open, High, Low, and Close (OHLC). The ICT Power of 3 (AMD) explains how smart money creates the daily bar:',
@@ -1123,7 +1123,7 @@ export const MASTER_STRATEGIES: MasterclassStrategy[] = [
     tagline: 'The battle-tested antidote to FOMO breakout chasing. Catches institutional exhaustion at major highs.',
     winRate: 76,
     timeframe: 'M15 / H1',
-    indicators: ['EMA 20 (Cyan)', 'EMA 50 (Orange)', 'RSI 14'],
+    indicators: ['EMA 20', 'EMA 50', 'RSI 14'],
     rules: {
       entry: [
         'Identify a rapid parabolic run of 3+ consecutive large candles (the Tower).',
@@ -1135,7 +1135,7 @@ export const MASTER_STRATEGIES: MasterclassStrategy[] = [
       stopLoss: '5 pips above the Tower High wick (max 15-20 pips total risk).',
       takeProfit: 'First target at 50 EMA. Second target at previous session low.'
     },
-    gilgilLore: 'Born from our hardest lesson in Gilgil when traders chased extended green candles without respecting the 20 EMA extension or RSI overbought status. Turning the tower into our personal edge.'
+    gilgilLore: 'Born from our hardest lesson at the desk when traders chased extended green candles without respecting the 20 EMA extension or RSI overbought status. Turning the tower into our personal edge.'
   },
   {
     id: 'strat-2',

@@ -8,6 +8,7 @@ import { EntryConfirmationController } from './EntryConfirmationController';
 import { TradeLogAndNotificationsView } from './TradeLogAndNotificationsView';
 import { DynamicPositionSizeCalculator } from './DynamicPositionSizeCalculator';
 import { DeepScanVerificationPanel } from './DeepScanVerificationPanel';
+import { PreNewsRiskLockGuard } from './PreNewsRiskLockGuard';
 import {
   MarketScanData,
   ScannerWorkspaceTab,
@@ -175,6 +176,7 @@ export const ScannerInteractiveTools: React.FC<ScannerInteractiveToolsProps> = (
   const [biasOverride, setBiasOverride] = useState<'AUTO' | 'BUY' | 'SELL'>('AUTO');
   const [view2SubTab, setView2SubTab] = useState<'TICKET' | 'RISK_AI' | 'FACTORS' | 'MT5_EA'>('TICKET');
   const [eaScriptLang, setEaScriptLang] = useState<'MQL5' | 'MQL4'>('MQL5');
+  const [newsRiskLocked, setNewsRiskLocked] = useState<boolean>(false);
   const [activeOrdersMap, setActiveOrdersMap] = useState<Partial<Record<CurrencyPair, ActiveMarketOrder>>>(
     initialStreamState.activeOrders || {}
   );
@@ -649,7 +651,7 @@ InpMagicNumber=777129
       `🎯 *TP1 (50% & BE):* ${card.tp1}\n` +
       `🚀 *TP2 (Final):* ${card.tp2} (+${card.tpPips} pips)\n` +
       `⚖️ *R:R Ratio:* 1 : ${card.riskReward}\n` +
-      `🛡️ *Gilgil Risk Shield:* 0.01 Micro Lot ($2.00 / 260 KES Max Loss)\n` +
+      `🛡️ *Capital Risk Shield:* 0.01 Micro Lot ($2.00 / 260 KES Max Loss)\n` +
       `🏦 *Broker:* ${broker.toUpperCase()} (~${card.brokerSpread} pips)\n` +
       `🧠 *Pattern:* ${card.pattern} (${card.confidence}% Confluence)`;
   };
@@ -1576,7 +1578,7 @@ InpMagicNumber=777129
 
       if (queryLower.includes('risk') || queryLower.includes('gilgil') || queryLower.includes('2') || queryLower.includes('size')) {
         verdict = 'GREEN_LIGHT';
-        reply = `**Gilgil $2 Capital Preservation Audit:**
+        reply = `**$2 Capital Preservation Audit:**
 • On a micro or standard account with ${broker.toUpperCase()}, 1 pip on 0.01 lot is worth $0.10 USD (approx 13 KES).
 • For a 20-pip Stop Loss, 0.01 lot risks exactly $2.00 (260 KES), guaranteeing you survive 50 consecutive losses on a $100 account without liquidation.
 • **Rule Enforced:** If your setup requires a stop loss wider than 20 pips, you must NOT increase lot size. Wait for price to re-test the Fair Value Gap or 20 EMA to shrink your stop to 15-20 pips.`;
@@ -1697,84 +1699,86 @@ InpMagicNumber=777129
   };
 
   return (
-    <div id="scanner-tools" className="space-y-6 rounded-3xl p-6 sm:p-8 glass-panel-gold border border-[#D4AF37]/30 my-8">
-      {/* Top Scanner Hub or Single-Line Return Header */}
+    <div id="scanner-tools" className="space-y-4 sm:space-y-5 my-4 sm:my-6">
+      {/* Top Scanner Hub or Sleek Single-Line Navigation Strip */}
       {scannerView === 'hub' ? (
-        <div className="p-6 rounded-3xl bg-[#090F1D] border border-slate-800 space-y-3">
+        <div className="pb-4 border-b border-slate-800/80 space-y-2.5">
           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
             <div className="space-y-1">
-              <div className="flex items-center gap-2 text-xs font-mono text-[#D4AF37] font-bold">
-                <Sparkles className="w-3.5 h-3.5" />
-                <span>AI Market Scanner · Independent Cards Hub ({feedSyncedAt})</span>
+              <div className="flex items-center gap-2 text-xs font-mono text-slate-400">
+                <Sparkles className="w-3.5 h-3.5 text-[#D4AF37]" />
+                <span>AI Market Scanner · {feedSyncedAt}</span>
               </div>
-              <h3 className="text-xl sm:text-3xl font-black text-white tracking-tight">
-                AI Market Scanner &amp; Execution Terminal
+              <h3 className="text-xl sm:text-2xl font-bold text-white tracking-tight">
+                Execution Terminal
               </h3>
             </div>
 
-            <div className="flex items-center gap-2 font-mono text-xs tabular-nums">
+            <div className="flex items-center gap-3 font-mono text-xs tabular-nums">
               <button
                 type="button"
                 onClick={() => globalLiveStream.setSuperAiAuto(!superAiAuto)}
-                className={`px-3 py-1.5 rounded-xl font-bold border transition whitespace-nowrap ${
+                className={`min-h-[36px] px-3 py-1.5 rounded-lg font-medium border transition whitespace-nowrap ${
                   superAiAuto
-                    ? 'bg-emerald-950/70 text-[#00C261] border-[#00C261]/60'
-                    : 'bg-slate-900 text-slate-400 hover:text-white border-slate-800'
+                    ? 'bg-emerald-950/50 text-[#00C261] border-[#00C261]/35'
+                    : 'bg-[#0C1220] text-slate-400 hover:text-white border-slate-800'
                 }`}
               >
-                Super AI Auto: {superAiAuto ? 'ON' : 'OFF'}
+                Super AI · {superAiAuto ? 'On' : 'Off'}
               </button>
-              <span className="text-slate-400">0.01 Lot · $2.00 Cap</span>
+              <span className="text-slate-500 hidden sm:inline">0.01 lot · $2 cap</span>
             </div>
           </div>
 
-          <p className="text-xs sm:text-sm text-slate-300 max-w-3xl leading-relaxed">
-            Every workstation operates as an independent clickable card. Real-time candle quotes automatically update Strategy, AI Notes, SL, and TP across every market.
+          <p className="text-xs sm:text-sm text-slate-400 max-w-2xl leading-relaxed">
+            Select any workstation below. Live candles continuously update setups, levels, and risk parameters.
           </p>
         </div>
       ) : (
-        <div className="p-4 sm:p-5 rounded-2xl bg-[#090F1D] border border-slate-800 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-3 border-b border-slate-800/80">
+          <div className="flex items-center gap-1 overflow-x-auto touch-scroll-x -mx-1 px-1 pb-0.5 md:pb-0">
+            {([
+              { id: 'radar', label: 'Radar', icon: <Globe className="w-3.5 h-3.5" /> },
+              { id: 'favorable_chart', label: 'Order Ticket', icon: <BarChart3 className="w-3.5 h-3.5" /> },
+              { id: 'trade_log', label: 'Trade Log', icon: <ClipboardList className="w-3.5 h-3.5" /> },
+              { id: 'advisor', label: 'AI Advisor', icon: <Bot className="w-3.5 h-3.5" /> },
+              { id: 'camera', label: 'Camera OCR', icon: <Camera className="w-3.5 h-3.5" /> },
+              { id: 'manual', label: 'Manual EA', icon: <SlidersHorizontal className="w-3.5 h-3.5" /> }
+            ] as const).map((tabItem) => {
+              const isActive = scannerView === tabItem.id;
+              return (
+                <button
+                  key={tabItem.id}
+                  type="button"
+                  onClick={() => {
+                    setScannerView(tabItem.id);
+                    if (tabItem.id === 'radar') {
+                      globalLiveStream.setSelectedPair(null);
+                    }
+                  }}
+                  className={`min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-medium transition flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+                    isActive
+                      ? 'bg-[#D4AF37]/15 text-[#F3D36B] border border-[#D4AF37]/35'
+                      : 'text-slate-400 hover:text-slate-100 hover:bg-slate-800/50 border border-transparent'
+                  }`}
+                >
+                  {tabItem.icon}
+                  <span>{tabItem.label}</span>
+                </button>
+              );
+            })}
+          </div>
+
           <button
             type="button"
             onClick={() => {
               setScannerView('radar');
               globalLiveStream.setSelectedPair(null);
             }}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-[#D4AF37] hover:text-white border border-slate-700 text-xs font-mono font-bold transition whitespace-nowrap shrink-0"
+            className="text-xs font-mono text-slate-400 hover:text-[#D4AF37] transition whitespace-nowrap shrink-0 self-start md:self-auto"
           >
-            <Globe className="w-4 h-4" />
-            <span>All {liveMarkets.length || 15} Market Cards (Top % → Least)</span>
+            All {liveMarkets.length || 15} markets →
           </button>
-
-          <div className="flex items-center gap-1.5 flex-wrap">
-            {([
-              { id: 'radar', label: '1. Radar Cards', icon: <Globe className="w-3.5 h-3.5" /> },
-              { id: 'favorable_chart', label: '2. Order Ticket', icon: <BarChart3 className="w-3.5 h-3.5" /> },
-              { id: 'trade_log', label: '3. Trade Log & Orders', icon: <ClipboardList className="w-3.5 h-3.5" /> },
-              { id: 'advisor', label: '4. AI Advisor', icon: <Bot className="w-3.5 h-3.5" /> },
-              { id: 'camera', label: '5. Camera OCR', icon: <Camera className="w-3.5 h-3.5" /> },
-              { id: 'manual', label: '6. Manual EA', icon: <SlidersHorizontal className="w-3.5 h-3.5" /> }
-            ] as const).map((tabItem) => (
-              <button
-                key={tabItem.id}
-                type="button"
-                onClick={() => {
-                  setScannerView(tabItem.id);
-                  if (tabItem.id === 'radar') {
-                    globalLiveStream.setSelectedPair(null);
-                  }
-                }}
-                className={`px-3 py-1.5 rounded-xl text-xs font-mono font-bold transition flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
-                  scannerView === tabItem.id
-                    ? 'bg-[#D4AF37] text-black font-black'
-                    : 'bg-slate-900 text-slate-300 hover:text-white border border-slate-800'
-                }`}
-              >
-                {tabItem.icon}
-                <span>{tabItem.label}</span>
-              </button>
-            ))}
-          </div>
         </div>
       )}
 
@@ -1887,7 +1891,7 @@ InpMagicNumber=777129
                     3. Deep AI Strategy Advisor &amp; Trade Audits
                   </h4>
                   <p className="text-xs text-slate-400 leading-relaxed">
-                    Ask market questions or paste EMA 20, EMA 50, and RSI 14 values for instant trade cards with 0.01 lot Gilgil risk protection.
+                    Ask market questions or paste EMA 20, EMA 50, and RSI 14 values for instant trade cards with 0.01 lot capital risk protection.
                   </p>
                 </div>
 
@@ -2459,11 +2463,13 @@ InpMagicNumber=777129
                     </div>
                   </div>
 
+                  <PreNewsRiskLockGuard pair={pair} onLockChange={setNewsRiskLocked} />
+
                   {/* Sharpened Execution Action Row: Stage Limit / Market Execute / Copy / Journal */}
                   <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
                     <button
                       type="button"
-                      disabled={favorableComputed.executionReadiness === 'NO_TRADE_CLOSED'}
+                      disabled={favorableComputed.executionReadiness === 'NO_TRADE_CLOSED' || newsRiskLocked}
                       onClick={() => {
                         const armed = globalLiveStream.armPendingLimitOrder({
                           pair,
@@ -2486,7 +2492,7 @@ InpMagicNumber=777129
                     </button>
                     <button
                       type="button"
-                      disabled={favorableComputed.executionReadiness === 'NO_TRADE_CLOSED'}
+                      disabled={favorableComputed.executionReadiness === 'NO_TRADE_CLOSED' || newsRiskLocked}
                       onClick={() => {
                         const ord = globalLiveStream.loadMarketOrder({
                           pair,
@@ -2956,7 +2962,7 @@ InpMagicNumber=777129
               className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white font-mono font-bold text-xs focus:border-[#D4AF37] outline-none"
             >
               <option value="20/50 EMA Trend Bounce">20/50 EMA Dynamic Trend Bounce</option>
-              <option value="Tower Top Liquidity Sweep">Tower Top Liquidity Sweep (Gilgil Model)</option>
+              <option value="Tower Top Liquidity Sweep">Tower Top Liquidity Sweep (Reversal Model)</option>
               <option value="Asian Liquidity Sweep">Asian Liquidity Sweep & Judas Swing</option>
               <option value="Fair Value Gap Re-test">Fair Value Gap (FVG) Re-test</option>
               <option value="Bearish Order Block Mitigation">Bearish Order Block Mitigation</option>
@@ -3083,7 +3089,7 @@ InpMagicNumber=777129
                     {/* Bottom Instructions */}
                     <div className="flex items-center justify-between w-full text-[10px] font-mono text-slate-300 bg-black/85 px-3 py-1 rounded-xl border border-slate-800">
                       <span>Framing: Point camera directly at your MT4/MT5 laptop screen candles</span>
-                      <span className="text-[#D4AF37] font-bold">Gilgil $2 Shield: ACTIVE</span>
+                      <span className="text-[#D4AF37] font-bold">$2 Shield: ACTIVE</span>
                     </div>
                   </div>
                 </div>
@@ -3380,12 +3386,12 @@ InpMagicNumber=777129
                   </div>
                 </div>
 
-                {/* Gilgil $2 Guarantee Bar */}
+                {/* $2 Guarantee Bar */}
                 <div className="p-3.5 rounded-xl bg-[#D4AF37]/10 border border-[#D4AF37]/35 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 text-xs font-mono">
                   <div className="flex items-center gap-2">
                     <ShieldCheck className="w-4 h-4 text-[#D4AF37] shrink-0" />
                     <span className="text-white font-bold">
-                      Volume: <span className="text-[#D4AF37] font-black">{cameraAnalysisResult.suggestedLot} Micro Lot</span> (Gilgil Capital Shield Applied)
+                      Volume: <span className="text-[#D4AF37] font-black">{cameraAnalysisResult.suggestedLot} Micro Lot</span> (Capital Shield Applied)
                     </span>
                   </div>
                   <div className="flex items-center gap-4 text-xs">
@@ -4149,12 +4155,12 @@ Broker: ${broker.toUpperCase()}`;
             </span>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
               <button
-                onClick={() => handleAskAdvisor('Evaluate current market setup against the Gilgil $2 Rule and give me exact lot size')}
+                onClick={() => handleAskAdvisor('Evaluate current market setup against the $2 Rule and give me exact lot size')}
                 className="p-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-left border border-slate-800 hover:border-[#D4AF37] transition group space-y-1"
               >
                 <div className="flex items-center gap-1.5 text-xs font-bold text-white group-hover:text-[#D4AF37]">
                   <Scale className="w-3.5 h-3.5 text-[#D4AF37]" />
-                  <span>Gilgil $2 Risk Audit</span>
+                  <span>$2 Risk Audit</span>
                 </div>
                 <p className="text-[10px] text-slate-400">Strict $2 / 260 KES micro lot cap</p>
               </button>
@@ -4739,11 +4745,11 @@ Broker: ${broker.toUpperCase()}`;
                         </button>
                       </div>
 
-                      {/* Sizing & Gilgil Shield + CMA Protection */}
+                      {/* Sizing & Capital Shield + CMA Protection */}
                       <div className="p-2.5 rounded-lg bg-[#D4AF37]/10 border border-[#D4AF37]/30 flex flex-col sm:flex-row sm:items-center justify-between text-[11px] text-amber-200 gap-1.5">
                         <div className="flex items-center gap-1.5">
                           <ShieldCheck className="w-4 h-4 text-[#D4AF37] shrink-0" />
-                          <span>Gilgil Shield:</span>
+                          <span>Capital Shield:</span>
                           <strong className="text-white">STRICTLY {syncedCard.lotSize} Micro Lot ($2.00 / 260 KES Hard Loss Cap)</strong>
                         </div>
                         <span className="text-emerald-400 font-bold text-[10px]">
@@ -4883,7 +4889,7 @@ Broker: ${broker.toUpperCase()}`;
 
                         <button
                           onClick={() => {
-                            const ticket = `[PIVOTFX AI ORDER TICKET]\nPair: ${syncedCard!.pair}\nSymbol: ${syncedCard!.brokerSymbol}\nAction: ${syncedCard!.direction} BY MARKET\nVolume: 0.01 Micro Lot\nEntry: ${syncedCard!.entryPrice}\nStop Loss: ${syncedCard!.stopLoss} (-${syncedCard!.slPips} pips / $${syncedCard!.actualRiskUsd} max loss)\nTake Profit 1: ${syncedCard!.tp1} (Close 50% & Move SL to Breakeven)\nTake Profit 2: ${syncedCard!.tp2} (+${syncedCard!.tpPips} pips final target)\nRisk:Reward = 1 : ${syncedCard!.riskReward}\nBroker: ${broker.toUpperCase()} (~${syncedCard!.brokerSpread} pips spread)\nCapital Shield: Strict $2.00 / 260 KES (Gilgil Rule)`;
+                            const ticket = `[PIVOTFX AI ORDER TICKET]\nPair: ${syncedCard!.pair}\nSymbol: ${syncedCard!.brokerSymbol}\nAction: ${syncedCard!.direction} BY MARKET\nVolume: 0.01 Micro Lot\nEntry: ${syncedCard!.entryPrice}\nStop Loss: ${syncedCard!.stopLoss} (-${syncedCard!.slPips} pips / $${syncedCard!.actualRiskUsd} max loss)\nTake Profit 1: ${syncedCard!.tp1} (Close 50% & Move SL to Breakeven)\nTake Profit 2: ${syncedCard!.tp2} (+${syncedCard!.tpPips} pips final target)\nRisk:Reward = 1 : ${syncedCard!.riskReward}\nBroker: ${broker.toUpperCase()} (~${syncedCard!.brokerSpread} pips spread)\nCapital Shield: Strict $2.00 / 260 KES ( Risk Rule)`;
                             navigator.clipboard.writeText(ticket);
                             setChatSyncedNotification(`✓ Copied complete MT4/MT5 order ticket for ${syncedCard!.pair}!`);
                             setTimeout(() => setChatSyncedNotification(null), 2500);

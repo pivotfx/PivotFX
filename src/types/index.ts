@@ -9,6 +9,7 @@ export type PageTab =
   | '/live-pulse'
   | '/growth-lab'
   | '/macro-safety'
+  | '/news-radar'
   | 'start-here'
   | 'super-analysis'
   | 'tradingview'

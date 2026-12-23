@@ -1894,13 +1894,24 @@ async function startServer() {
       minutesUntil: number;
       status: 'ACTIVE_NOW' | 'IMMINENT' | 'UPCOMING' | 'PASSED';
       tradingDirective: string;
+      forecast?: string;
+      previous?: string;
     }>;
   } | null = null;
 
   app.get('/api/economic-calendar', async (_req, res) => {
     const nowMs = Date.now();
     const recomputeTiming = (
-      rawList: Array<{ id: string; currency: string; name: string; impact: 'HIGH' | 'EXTREME'; timestampMs: number; tradingDirective: string }>
+      rawList: Array<{
+        id: string;
+        currency: string;
+        name: string;
+        impact: 'HIGH' | 'EXTREME';
+        timestampMs: number;
+        tradingDirective: string;
+        forecast?: string;
+        previous?: string;
+      }>
     ) =>
       rawList.map((ev) => {
         const diffMins = Math.round((ev.timestampMs - nowMs) / 60000);
@@ -1929,7 +1940,9 @@ async function startServer() {
           timestampMs: ev.timestampMs,
           minutesUntil: diffMins,
           status,
-          tradingDirective: ev.tradingDirective
+          tradingDirective: ev.tradingDirective,
+          forecast: ev.forecast,
+          previous: ev.previous
         };
       });
 
@@ -1999,7 +2012,9 @@ async function startServer() {
               name: title,
               impact: (isExtreme ? 'EXTREME' : 'HIGH') as 'HIGH' | 'EXTREME',
               timestampMs: Number.isFinite(ts) ? ts : nowMs + 3600_000,
-              tradingDirective: `NEWS SHIELD (${ccy}): Blackout -15m to +15m around release.${forecastNote}`
+              tradingDirective: `NEWS SHIELD (${ccy}): Blackout -15m to +15m around release.${forecastNote}`,
+              forecast: item.forecast ? String(item.forecast).trim() : undefined,
+              previous: item.previous ? String(item.previous).trim() : undefined
             };
           })
           .filter((ev) => {

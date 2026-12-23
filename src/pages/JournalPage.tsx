@@ -437,7 +437,7 @@ export const JournalPage: React.FC<JournalPageProps> = ({
             <div className="space-y-3">
               <div className="flex items-center gap-2 text-[#00C261] font-mono text-xs font-bold">
                 <ShieldAlert className="w-4 h-4" />
-                <span>The Gilgil $2 Survival Rule</span>
+                <span>The $2 Survival Rule</span>
               </div>
               <p className="text-xs text-slate-300">
                 Calculates how many bad trades you can withstand before blowing your M-Pesa deposit.
@@ -527,11 +527,11 @@ export const JournalPage: React.FC<JournalPageProps> = ({
             <div className="glass-panel rounded-3xl p-6 border border-slate-800 space-y-4">
               <h3 className="text-base font-bold text-white flex items-center gap-2">
                 <Users className="w-5 h-5 text-[#00C261]" />
-                Gilgil & Kenya Trader Leaderboard
+                Trader Discipline Leaderboard
               </h3>
               <div className="space-y-2 text-xs font-mono">
                 {[
-                  { rank: '1', name: 'Kiprono (Gilgil)', xp: '1,420 XP', winRate: '78%' },
+                  { rank: '1', name: 'Kiprono', xp: '1,420 XP', winRate: '78%' },
                   { rank: '2', name: 'Wanjiku (Nairobi)', xp: '1,250 XP', winRate: '74%' },
                   { rank: '3', name: 'Otieno (Nakuru)', xp: '980 XP', winRate: '71%' },
                   { rank: '4', name: 'You (Current User)', xp: `${xpPoints} XP`, winRate: `${winRate}%` },

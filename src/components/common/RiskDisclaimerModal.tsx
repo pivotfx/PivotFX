@@ -32,7 +32,7 @@ export const RiskDisclaimerModal: React.FC<RiskDisclaimerModalProps> = ({ isOpen
           <div className="p-3 rounded-xl bg-slate-900/80 border border-slate-800 flex items-start gap-2.5">
             <MapPin className="w-4 h-4 text-[#00C261] shrink-0 mt-0.5" />
             <p className="text-slate-300">
-              <strong className="text-white">Origin & Nature:</strong> PivotFX Lab is a free, non-commercial, unregistered educational community initiative founded in <span className="text-[#00C261] font-semibold">Gilgil, Nakuru County, Kenya</span>. We provide research, analysis software templates, and technical education.
+              <strong className="text-white">Origin & Nature:</strong> PivotFX Lab is a free, non-commercial, unregistered educational community initiative founded in <span className="text-[#00C261] font-semibold">Global Desk</span>. We provide research, analysis software templates, and technical education.
             </p>
           </div>
 

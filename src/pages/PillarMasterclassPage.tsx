@@ -28,6 +28,9 @@ const GrowthLabInteractiveTools = lazy(() =>
 const MacroTradeSafetyTools = lazy(() =>
   import('../components/tools/MacroTradeSafetyTools').then((m) => ({ default: m.MacroTradeSafetyTools }))
 );
+const NewsPillarWorkstation = lazy(() =>
+  import('../components/tools/NewsPillarWorkstation').then((m) => ({ default: m.NewsPillarWorkstation }))
+);
 import { PILLARS_MASTERCLASS_DATA } from '../data/pillarsMasterclassData';
 import { LessonCandleIllustration } from '../components/common/LessonCandleIllustration';
 import { LessonExpoundedMastery } from '../components/masterclass/LessonExpoundedMastery';
@@ -523,6 +526,7 @@ export const PillarMasterclassPage: React.FC<PillarMasterclassPageProps> = ({
               {pillar.id === '/live-pulse' && <LivePulseInteractiveTools />}
               {pillar.id === '/growth-lab' && <GrowthLabInteractiveTools />}
               {pillar.id === '/macro-safety' && <MacroTradeSafetyTools onNavigatePillar={onNavigatePillar} />}
+              {pillar.id === '/news-radar' && <NewsPillarWorkstation onNavigatePillar={onNavigatePillar} />}
             </Suspense>
 
             {/* Subtle Pillar Independence Footer */}

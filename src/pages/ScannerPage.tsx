@@ -78,7 +78,7 @@ export const ScannerPage: React.FC<ScannerPageProps> = ({
   const [showTemplateInput, setShowTemplateInput] = useState(false);
   const [templateDraftName, setTemplateDraftName] = useState('');
   const [savedTemplates, setSavedTemplates] = useState<string[]>([
-    'Gilgil Tower Exhaustion M15',
+    'Tower Exhaustion M15',
     'EUR/USD 20/50 EMA Value Zone',
   ]);
 

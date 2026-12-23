@@ -287,7 +287,7 @@ export const BrokerHubPage: React.FC<BrokerHubPageProps> = ({ onNavigate, onAwar
             <AlertTriangle className="w-4 h-4 text-amber-400" /> Educational & Affiliate Transparency:
           </strong>
           <p className="text-slate-400 leading-relaxed">
-            PivotFX Lab is completely free for all Kenyan users. Some outbound links may contain referral parameters that help fund our Gilgil community server hosting and free educational materials, at zero cost to you.
+            PivotFX Lab is completely free for all Kenyan users. Some outbound links may contain referral parameters that help fund our community server hosting and free educational materials, at zero cost to you.
           </p>
         </div>
       </div>

@@ -262,7 +262,7 @@ export const ChartMasteryInteractiveTools: React.FC = () => {
       ],
       newbieSample: {
         pair: 'EUR/USD (M15)',
-        scenario: 'Gilgil Tower Top Reversal at 1.1310.',
+        scenario: 'Tower Top Reversal at 1.1310.',
         exactAction: 'Sell at 1.1295. SL at 1.1315 (20 pips risk). TP at 1.1235 (60 pips reward). RRR = 3.00.',
         commonMistake: 'Moving the Stop Loss further away while the trade is active because you are scared of losing. Never widen a stop loss!'
       },
@@ -335,7 +335,7 @@ export const ChartMasteryInteractiveTools: React.FC = () => {
       ],
       newbieSample: {
         pair: 'USD/CAD (H1)',
-        scenario: 'Sizing a trade with the Gilgil $2 rule.',
+        scenario: 'Sizing a trade with the $2 rule.',
         exactAction: 'Shift-click measures 20.0 pips to Stop Loss. Using the formula (Risk $2 / 20 pips = $0.10/pip), you know to open exactly 0.01 micro lot!',
         commonMistake: 'Guessing pip distance with the naked eye. An optical illusion can make a 40-pip candle look like 10 pips if zoomed in!'
       },
@@ -460,7 +460,7 @@ export const ChartMasteryInteractiveTools: React.FC = () => {
       icon: 'Zap',
       what: 'Understanding the 4 pending order mechanics: Buy Limit (buy below market on a dip), Sell Limit (sell above market on a pump), Buy Stop (buy after breakout above high), Sell Stop (sell after breakdown below low).',
       how: 'Press F9 to open New Order window. Switch "Type" dropdown from Market Execution to Pending Order. Select Buy Limit, enter target wholesale price, SL, and TP, then click Place.',
-      sample: 'Gilgil Tower Top short: Place a Sell Limit at 1.3545 with SL at 1.3565. You do not need to sit watching screen all day; MT5 fills you automatically!'
+      sample: 'Tower Top short: Place a Sell Limit at 1.3545 with SL at 1.3565. You do not need to sit watching screen all day; MT5 fills you automatically!'
     },
     {
       id: 'market-watch',

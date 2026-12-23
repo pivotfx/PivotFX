@@ -161,7 +161,7 @@ export const GrowthLabInteractiveTools: React.FC = () => {
   const grossLoss = Math.abs(losingTrades.reduce((acc, t) => acc + (t.pnlUsd || 0), 0));
   const profitFactor = grossLoss > 0 ? (grossProfit / grossLoss).toFixed(2) : grossProfit > 0 ? '99.0' : '0.00';
 
-  // Gilgil Discipline Audit & Equity Curve Calculation
+  // Discipline Audit & Equity Curve Calculation
   const exchangeRate = 130; // 1 USD = 130 KES
   const disciplinedTrades = trades.filter((t) => (t.lotSize ?? 0.01) <= 0.01 && (t.status !== 'LOST' || Math.abs(t.pnlUsd ?? 0) <= 2.2));
   const disciplineScore = trades.length > 0 ? Math.round((disciplinedTrades.length / trades.length) * 100) : 100;
@@ -299,7 +299,7 @@ export const GrowthLabInteractiveTools: React.FC = () => {
             </div>
           </div>
 
-          {/* Interactive Visual Equity Curve & Gilgil Discipline Audit */}
+          {/* Interactive Visual Equity Curve & Discipline Audit */}
           <div className="p-4 sm:p-5 rounded-2xl bg-slate-950 border border-slate-800 space-y-3 font-mono">
             <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 border-b border-slate-800/80 pb-2.5">
               <div className="flex items-center gap-2">
@@ -313,7 +313,7 @@ export const GrowthLabInteractiveTools: React.FC = () => {
               </div>
 
               <div className="flex items-center gap-2 text-xs">
-                <span className="text-slate-400">Gilgil Shield Discipline:</span>
+                <span className="text-slate-400">Capital Shield Discipline:</span>
                 <span className={`px-2 py-0.5 rounded font-bold ${disciplineScore >= 90 ? 'bg-[#00C261]/20 text-[#00C261] border border-[#00C261]/30' : 'bg-amber-500/20 text-amber-300'}`}>
                   {disciplineScore}% Compliance
                 </span>
@@ -711,7 +711,7 @@ export const GrowthLabInteractiveTools: React.FC = () => {
                     </div>
 
                     <div className="p-3.5 rounded-xl bg-slate-900 border border-slate-800">
-                      <span className="text-[10px] text-slate-500 block uppercase">Gilgil Shield Loss</span>
+                      <span className="text-[10px] text-slate-500 block uppercase">Capital Shield Loss</span>
                       <strong className="text-base sm:text-lg text-amber-300 font-bold">{maxLossKes} KES</strong>
                       <span className="text-[10px] text-slate-400 block">Strict $2.00 / 0.01 lot</span>
                     </div>

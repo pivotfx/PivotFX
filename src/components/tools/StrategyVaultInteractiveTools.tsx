@@ -172,7 +172,7 @@ export const StrategyVaultInteractiveTools: React.FC = () => {
     },
     {
       id: 'tower-top',
-      name: '1. The Gilgil Tower Top Reversal',
+      name: '1. The Tower Top Reversal',
       subtitle: 'Counter-Trend Institutional Exhaustion Trap',
       winRate: '78%',
       rrr: '1:3.2',

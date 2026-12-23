@@ -262,7 +262,7 @@ Step 6: Save Layout as 'PivotFx Master Template'`
         },
         realWorldExample: {
           pair: 'XAU/USD (Gold)',
-          context: 'Trader wanted to buy Gold at $3,950.00 Spot support while away at work in Gilgil.',
+          context: 'Trader wanted to buy Gold at $3,950.00 Spot support while away at work at the desk.',
           setup: 'Placed a Buy Limit order at $3,950.50 with a Stop Loss at $3,944.00 and Take Profit at $3,968.00.',
           outcome: 'During the London open wick, price dipped to $3,950.20, triggered the Buy Limit, and rallied $18/oz.',
           keyTakeaway: 'Limit orders eliminate emotional market chasing and ensure you enter only at planned discount levels.'
@@ -345,7 +345,7 @@ Metals     │ XAU/USD (Gold)           │ 1.5 - 3.5 Pips │ High Volatility S
         },
         realWorldExample: {
           pair: 'GBP/USD',
-          context: 'Trader with a $200 account risks $2.00 (the Gilgil rule) with a 20-pip stop loss.',
+          context: 'Trader with a $200 account risks $2.00 (the $2 risk rule) with a 20-pip stop loss.',
           setup: 'Calculate lot size: $2.00 / (20 pips * $10/pip) = 0.01 Micro Lot.',
           outcome: 'Price hit stop loss. Trader lost exactly $2.00 (1% of account). Account was 100% safe.',
           keyTakeaway: 'Always calculate lot size based on fixed dollar risk and stop loss distance, NEVER by guessing.'
@@ -731,11 +731,11 @@ Rollover / Dead   │ 23:00 - 01:00 EAT  │ Wide spreads! AVOID TRADING!`
       {
         id: 'fx-18',
         number: '18',
-        title: 'MetaTrader 4 & 5 (MT4/MT5) Order Ticket Placement & Gilgil $2 Execution',
+        title: 'MetaTrader 4 & 5 (MT4/MT5) Order Ticket Placement & $2 Execution',
         levelTag: 'Core Execution',
         duration: '25 mins',
         summary: 'Step-by-step master guide on executing orders in MT4/MT5: Market Execution vs Pending Orders, SL/TP inputs, and broker ticket filling.',
-        concept: 'Knowing what to trade is useless if you cannot properly enter the order on MetaTrader 4 or 5 without errors. MetaTrader order windows require 4 mandatory parameters: 1) Symbol, 2) Volume (Lot Size), 3) Stop Loss, and 4) Take Profit. Beginners often make the catastrophic mistake of leaving Volume at the default 1.00 lot or failing to enter a Stop Loss before clicking Buy or Sell. By adhering strictly to the Gilgil $2 Law (0.01 micro lot = $0.10/pip), your capital remains permanently shielded.',
+        concept: 'Knowing what to trade is useless if you cannot properly enter the order on MetaTrader 4 or 5 without errors. MetaTrader order windows require 4 mandatory parameters: 1) Symbol, 2) Volume (Lot Size), 3) Stop Loss, and 4) Take Profit. Beginners often make the catastrophic mistake of leaving Volume at the default 1.00 lot or failing to enter a Stop Loss before clicking Buy or Sell. By adhering strictly to the $2 Law (0.01 micro lot = $0.10/pip), your capital remains permanently shielded.',
         bulletPoints: [
           'F9 Hotkey: Opens the New Order Ticket instantly on any active chart in MT4/MT5.',
           'Market Execution vs Pending: Market Execution buys/sells instantly at Ask/Bid. Pending Orders (Buy Limit, Sell Limit, Buy Stop, Sell Stop) trigger at specified future prices.',
@@ -750,7 +750,7 @@ Rollover / Dead   │ 23:00 - 01:00 EAT  │ Wide spreads! AVOID TRADING!`
   │ MT4 / MT5 NEW ORDER TICKET (Press F9)                   │
   ├──────────────────────────────────────────────────────────┤
   │ Symbol:      [ GBPUSD, Great Britain Pound vs US Dollar ]│
-  │ Volume:      [ 0.01 ] ◄── STRICT GILGIL 0.01 MICRO LOT!  │
+  │ Volume:      [ 0.01 ] ◄── STRICT STRICT 0.01 MICRO LOT!  │
   │ Stop Loss:   [ 1.35260 ] (16 Pips = $1.60 Max Risk Cap)  │
   │ Take Profit: [ 1.34780 ] (32 Pips = $3.20 Profit Target) │
   │ Type:        [ Market Execution / Pending Limit ]        │
@@ -994,13 +994,13 @@ Rollover / Dead   │ 23:00 - 01:00 EAT  │ Wide spreads! AVOID TRADING!`
           content: `   Take Profit Target: 1.0920 (+60 Pips)
    ┌──────────────────────────────────────────────────┐
    │                                                  │
-   │  TARGET PROFIT ZONE (GREEN)                      │
+   │  TARGET PROFIT ZONE                              │
    │  Reward: +$6.00 (3R on $2 Risk)                  │
    │                                                  │
    └──────────────────────────────────────────────────┘
    ◄─── ENTRY LEVEL: 1.0860 (Risk/Reward = 3.00)
    ┌──────────────────────────────────────────────────┐
-   │  STOP LOSS ZONE (RED)                            │
+   │  STOP LOSS ZONE                                  │
    │  Risk: -$2.00 (1R)                               │
    └──────────────────────────────────────────────────┘
    Stop Loss Invalidation: 1.0840 (-20 Pips)`
@@ -1218,7 +1218,7 @@ With Magnet Mode Enabled (Ctrl/Cmd Key):
           keyTakeaway: 'Divergence warns you when a trend is running out of gas. Never buy into bearish RSI divergence.'
         },
         actionableChecklist: [
-          'Add 20 EMA (Cyan) and 50 EMA (Gold/Orange) to your chart template.',
+          'Add 20 EMA and 50 EMA to your chart template.',
           'Add RSI 14 with 70 overbought and 30 oversold horizontal levels.',
           'Look for trades where price pulls back into the gap between the 20 and 50 EMA.'
         ]
@@ -1260,7 +1260,7 @@ With Magnet Mode Enabled (Ctrl/Cmd Key):
         title: 'Flagship 1: The Tower Top Liquidity Sweep Reversal',
         levelTag: 'Advanced',
         duration: '24 mins',
-        summary: 'The Gilgil founding setup: Identifying exhausted parabolic green candles that sweep liquidity before an aggressive reversal.',
+        summary: 'The core reversal setup: Identifying exhausted parabolic green candles that sweep liquidity before an aggressive reversal.',
         concept: 'The Tower Top is an institutional distribution pattern. It forms when retail FOMO buyers chase 3 to 5 consecutive large green candles extended far above the 20 EMA, pushing RSI above 75-80. Institutions use this retail buying liquidity to unload long positions and initiate heavy short orders. The pattern is confirmed when an aggressive red candle closes below the open of the second-to-last green candle, creating a "tower" formation.',
         bulletPoints: [
           'Pre-Condition: 3+ strong green candles extended at least 25 pips above the 20 EMA on M15 or H1.',
@@ -2396,7 +2396,7 @@ Step 5: Scanner computes 0-100 Confluence Score and outputs Trade Plan with SL &
         },
         realWorldExample: {
           pair: 'GBP/USD M15',
-          context: 'Trader took a photo of MT4 chart on an HP laptop in Gilgil.',
+          context: 'Trader took a photo of MT4 chart on an HP laptop at the desk.',
           setup: 'Uploaded to PivotFx Scanner: detected GBP/USD, price 1.35450, 20 EMA 1.35100, RSI 75.8, Tower Top pattern.',
           outcome: 'Scanner generated 89/100 score: HIGH PROBABILITY SELL, suggested SL 1.35630 (strictly above live quote), TP1 1.35150, TP2 1.34850.',
           keyTakeaway: 'Computer vision bridges the gap between desktop MT4 analysis and mobile decision discipline.'
@@ -2558,7 +2558,7 @@ Even with a LOSING win rate of 45%, YOU MAKE $1.60 NET PROFIT EVERY TRADE!`
    └──► SET CLOUD ALERT 1: "GBP/USD Crossing 1.3530 (Asian High Sweep)"
    └──► SET CLOUD ALERT 2: "GBP/USD Crossing 1.3485 (Asian Low Sweep)"
    │
-   ▼ CLOSE CHART & WALK AWAY! Enjoy coffee in Gilgil or focus on your work.
+   ▼ CLOSE CHART & WALK AWAY! Enjoy coffee at the desk or focus on your work.
    │
 11:18 EAT: BEEP! Phone Alert Triggers: "GBP/USD Crossing 1.3530"
    │
@@ -2712,13 +2712,13 @@ Step 5: Review playbook every Sunday evening before Monday market open`
     number: '05',
     title: 'Risk & Capital Management Masterclass',
     subtitle: 'Mathematical Invariance, Lot Sizing & Survival Blueprints',
-    oneLineHook: 'Master the mathematics of risk: the Gilgil $2 rule, lot size formulas, drawdown protection, and working calculators.',
+    oneLineHook: 'Master the mathematics of risk: the $2 rule, lot size formulas, drawdown protection, and working calculators.',
     badge: 'Capital Shield',
     category: 'Risk & Mindset',
     overview: 'Risk management is the only factor in financial trading that you control with 100% certainty. You cannot control where the market moves; you can only control how much you lose when you are wrong. This pillar teaches the mathematical law of ruin, fixed fractional risk, drawdown mechanics, and features three working interactive calculators built directly into the page.',
     learningOutcomes: [
       'Master the mathematical Law of Gambler’s Ruin and how to prevent account blowouts',
-      'Implement the Gilgil $2.00 Survival Rule (260 KES cap) for small live and demo accounts',
+      'Implement the $2.00 Survival Rule (260 KES cap) for small live and demo accounts',
       'Use the built-in Lot Size Calculator to determine exact lot sizes for any stop loss',
       'Model 12-month compound growth using the interactive Capital Growth Simulator',
       'Navigate prop firm trailing drawdown rules to protect funded challenge accounts'
@@ -2767,11 +2767,11 @@ Step 5: Review playbook every Sunday evening before Monday market open`
       {
         id: 'rm-02',
         number: '02',
-        title: 'The Gilgil $2.00 Survival Rule (260 KES)',
+        title: 'The $2.00 Survival Rule (260 KES)',
         levelTag: 'Beginner',
         duration: '16 mins',
-        summary: 'The institutional small-capital discipline framework engineered in Gilgil, Kenya: Limiting risk to exactly $2.00 per trade.',
-        concept: 'In Kenya and emerging economies, most retail traders start with small accounts ($50 to $200 / 6,500 KES to 26,000 KES). When a beginner risks $20 on a $50 account, they have only 2.5 attempts before liquidation. The Gilgil $2.00 Rule mandates that on any account under $200, the maximum allowable dollar loss on any trade is strictly $2.00 (approx 260 KES). This grants a beginner 25 to 50 consecutive attempts to master execution discipline without financial ruin.',
+        summary: 'The institutional small-capital discipline framework engineered in Global Desk: Limiting risk to exactly $2.00 per trade.',
+        concept: 'In Kenya and emerging economies, most retail traders start with small accounts ($50 to $200 / 6,500 KES to 26,000 KES). When a beginner risks $20 on a $50 account, they have only 2.5 attempts before liquidation. The $2.00 Rule mandates that on any account under $200, the maximum allowable dollar loss on any trade is strictly $2.00 (approx 260 KES). This grants a beginner 25 to 50 consecutive attempts to master execution discipline without financial ruin.',
         bulletPoints: [
           '25+ Bullet Attempts: A $50 account with a $2 risk cap can survive 25 consecutive mistakes before blowing up.',
           'Emotional Detachment: Losing 260 KES does not cause heart palpitations, panic, or revenge trading.',
@@ -2780,18 +2780,18 @@ Step 5: Review playbook every Sunday evening before Monday market open`
         ],
         illustration: {
           type: 'diagram',
-          title: 'The Gilgil $2 Survival Rule Architecture',
+          title: 'The $2 Survival Rule Architecture',
           caption: '25 Consecutive Attempts to Learn Forex',
           content: `Account Equity: $50.00 (approx 6,500 KES)
   │
   ├──► Traditional Gambler Retail Risk: $15.00 / Trade
   │    Number of Mistakes Allowed: 3 Losses -> ACCOUNT BLOWN IN 2 HOURS!
   │
-  └──► THE GILGIL $2.00 SURVIVAL RULE: Strictly $2.00 / Trade (260 KES)
+  └──► THE $2.00 SURVIVAL RULE: Strictly $2.00 / Trade (260 KES)
        Number of Mistakes Allowed: 25 CONSECUTIVE LOSSES!
        
        Trader 1 (Gambler): Blows up on Monday -> Quits forex forever in debt.
-       Trader 2 (Gilgil Rule): Takes 25 trades, learns discipline, masters edge,
+       Trader 2 ( Risk Rule): Takes 25 trades, learns discipline, masters edge,
                                grows $50 into $150, qualifies for Prop Firm!`
         },
         realWorldExample: {
@@ -2887,7 +2887,7 @@ Trade 2: -$100 Loss (1R) ──► TWO CONSECUTIVE LOSSES!
         realWorldExample: {
           pair: 'General Account',
           context: 'Trader lost 2 trades at 11:30 AM EAT (-$4.00 total on $100 account).',
-          setup: 'Followed the Daily Loss Limit rule: closed laptop and went for a run in Gilgil.',
+          setup: 'Followed the Daily Loss Limit rule: closed laptop and went for a run at the desk.',
           outcome: 'Market chopped violently all afternoon, wiping out several friends in a local trading group. Trader was safe.',
           keyTakeaway: 'The greatest trade you will ever make is the trade you decide NOT to take when you are frustrated.'
         },
@@ -3563,7 +3563,7 @@ THE SNIPER (Professional Trader):
         bulletPoints: [
           'Mindset Assessment Quiz: 10 diagnostic questions with instant scoring and tailored corrective advice.',
           '1-Hour Kill Switch: Engages an active browser lockout timer to prevent revenge trading.',
-          'Cool-Down Protocol: Step away from the screen, drink water, take a walk in Gilgil, and breathe.',
+          'Cool-Down Protocol: Step away from the screen, drink water, take a walk at the desk, and breathe.',
           'Psychological Shield: The ultimate line of defense between an emotional impulse and your capital.'
         ],
         illustration: {
@@ -3845,7 +3845,7 @@ Pair: EUR/USD         │  Operational Bias: BULLISH EXPANSION
 • Macro Target (DOL): Yesterday's High at 1.1292
 • Planned Execution: Wait for London Open (11:00 EAT) dip into 20 EMA
 • Invalidation Floor: 1.1245 (If broken, bias turns neutral)
-• Maximum Risk: $2.00 (The Gilgil Survival Rule)
+• Maximum Risk: $2.00 (The Survival Rule)
 =====================================================`
         },
         realWorldExample: {
@@ -4200,7 +4200,7 @@ TOTAL MONTHLY COST OF PSYCHOLOGICAL MISTAKES: -$104.00 (MORE THAN 1 ACCOUNT BLOW
         },
         realWorldExample: {
           pair: 'Prop Funding',
-          context: 'Trader in Gilgil, Kenya had only $150 in personal savings. Bought an FTMO $10,000 challenge.',
+          context: 'Trader in Global Desk had only $150 in personal savings. Bought an FTMO $10,000 challenge.',
           setup: 'Traded strictly 0.05 lots with $25 risk per trade over 2 months.',
           outcome: 'Passed Phase 1 and Phase 2. First monthly payout was $640 USD (approx 83,000 KES).',
           keyTakeaway: 'Prop firms are the greatest meritocracy in modern finance. Your skill dictates your income.'
@@ -4324,7 +4324,7 @@ $200,000 Account   │ 3.0%           │ $6,000.00    │ $4,800.00 USD        
           pair: 'Live Funded Account',
           context: 'Trader with $50K funded account targeted only 3.5% per month instead of trying to double it.',
           setup: 'Took 10 trades all month risking $150 (0.3%). Made +$1,850 profit.',
-          outcome: 'Received $1,480 payout directly to bank account. Transformed family financial stability in Gilgil.',
+          outcome: 'Received $1,480 payout directly to bank account. Transformed family financial stability at the desk.',
           keyTakeaway: 'Small percentage returns on large capital generate life-changing income.'
         },
         actionableChecklist: [
@@ -4523,7 +4523,7 @@ STEP 3: VERIFY EAST AFRICA TIME (EAT) LIQUIDITY WINDOW
    ├── 15:30 - 18:59 EAT (London/NY Overlap) -> PEAK OPTIMAL WINDOW
    └── 22:00 - 02:59 EAT (Rollover Dead Zone) -> UNSAFE (DO NOT TRADE)
 
-STEP 4: APPLY GILGIL $2.00 (260 KES) MICRO-LOT SHIELD
+STEP 4: APPLY $2.00 (260 KES) MICRO-LOT SHIELD
    └── Fixed 0.01 Lot · Valid SL/TP strictly outside spread noise`
         },
         realWorldExample: {
@@ -4758,7 +4758,7 @@ SELL BY MARKET:  TP2 < TP1 < Entry (C_live) < StopLoss (C_live + SL_pips)`
         levelTag: 'Pro / Institutional',
         duration: '15 mins',
         summary: 'Combine macro directional filters with strict $2.00 (260 KES) maximum loss discipline to survive any global market cycle.',
-        concept: 'Global macro awareness is your shield against bad environments, and the Gilgil $2.00 Risk Rule (strict 0.01 micro lot) is your shield against unexpected market shocks. Even when global factors look 90% favorable, an unscheduled geopolitical headline can reverse any currency pair in seconds. Because your risk is permanently capped at 0.01 micro lot (~$1.50 to $2.00 per trade), no single global shock can ever damage your account.',
+        concept: 'Global macro awareness is your shield against bad environments, and the $2.00 Risk Rule (strict 0.01 micro lot) is your shield against unexpected market shocks. Even when global factors look 90% favorable, an unscheduled geopolitical headline can reverse any currency pair in seconds. Because your risk is permanently capped at 0.01 micro lot (~$1.50 to $2.00 per trade), no single global shock can ever damage your account.',
         bulletPoints: [
           'Two-Layer Armor: Layer 1 (Pillar 09 Macro Check) keeps you out of low-probability chop and news whipsaws; Layer 2 (0.01 Micro Lot) caps every loss at <= $2.00.',
           'Selective Daily Quota: You only need 1 to 2 clean macro-aligned setups per day during London or NY sessions.',
@@ -4773,7 +4773,7 @@ SELL BY MARKET:  TP2 < TP1 < Entry (C_live) < StopLoss (C_live + SL_pips)`
    └── Filters out unsafe sessions & low-probability counter-USD trades
              │
              ▼ (Only A+ Safe Setups Pass Through)
-[ LAYER 2: GILGIL $2.00 (260 KES) EXECUTION ENGINE ]
+[ LAYER 2: $2.00 (260 KES) EXECUTION ENGINE ]
    ├── Auto-syncs live chart candlestick & valid MT4 SL / TP1 / TP2
    └── Enforces strict 0.01 Micro Lot so max downside is capped at $2.00`
         },
@@ -4788,6 +4788,124 @@ SELL BY MARKET:  TP2 < TP1 < Entry (C_live) < StopLoss (C_live + SL_pips)`
           'Make checking Pillar 09 your mandatory first step every morning before opening MT4.',
           'Trade only pairs marked SAFE TO BUY or SAFE TO SELL in your active session.',
           'Never exceed 0.01 micro lot until your verified account balance crosses $500+.'
+        ]
+      }
+    ]
+  },
+  {
+    id: '/news-radar',
+    route: '/news-radar',
+    number: '10',
+    title: 'Trading News & Macro Calendar',
+    subtitle: 'Day-by-Day Releases, Projections & Buy/Sell Action Notes',
+    oneLineHook: 'Know which day holds which news, compare forecasts vs previous prints, and follow conditional Buy/Sell/Wait notes.',
+    badge: 'Live Calendar',
+    category: 'Institutional',
+    overview: 'A structured macro workstation organized into sub-pillars by Day (Monday–Friday), Session Desk (New York, London, Tokyo, Global), and Event Category (Inflation, Employment, Central Banks, Growth). Each event expands into clear conditional Buy/Sell/Wait execution notes synced with live EAT countdowns.',
+    learningOutcomes: [
+      'Identify which weekday and session desk drives each high-impact release',
+      'Read Forecast vs Previous values to anticipate directional pressure',
+      'Apply the 15-minute blackout rule and execute only confirmed post-news setups'
+    ],
+    lessons: [
+      {
+        id: 'news-01',
+        number: '01',
+        title: 'Weekly News Rhythm: Mapping Every Day in EAT',
+        levelTag: 'Beginner',
+        duration: '6 min',
+        summary: 'Understand how institutional volatility builds from Monday PMIs through Wednesday CPI/GDP and Friday NFP.',
+        concept: 'Macro releases cluster on predictable days and session overlaps. Checking Pillar 10 at the start of the week prevents blind entries into sudden USD, EUR, GBP, or JPY volatility windows.',
+        bulletPoints: [
+          'Monday: PMI surveys and weekly opening range positioning.',
+          'Tuesday: Inflation precursors (PPI) and consumer confidence.',
+          'Wednesday: CPI, PCE, GDP, Crude Oil inventories, and central bank minutes.',
+          'Thursday: Policy rate decisions (ECB/BOE) and US Jobless Claims.',
+          'Friday: US Non-Farm Payrolls (NFP) and weekly close settlement.'
+        ],
+        illustration: {
+          type: 'table',
+          title: 'Key Weekly Volatility Windows (EAT)',
+          caption: 'Primary institutional news hours in Kenyan Time',
+          content: 'Day        | Typical Desk  | EAT Slot   | Primary Drivers\nMonday     | London / NY   | 11:30–17:00| PMI & Range Open\nTuesday    | London / NY   | 10:00–17:00| UK Jobs & Confidence\nWednesday  | New York      | 15:30–17:30| CPI / GDP / Crude Oil\nThursday   | London / NY   | 15:15–15:30| ECB / BOE & Claims\nFriday     | Tokyo / NY    | 06:00–15:30| BOJ & US NFP'
+        },
+        realWorldExample: {
+          pair: 'EUR/USD & XAU/USD',
+          context: 'A trader checks Wednesday on Pillar 10 and sees US GDP & Core PCE scheduled at 16:30 EAT.',
+          setup: 'Avoided placing market orders at 16:22 EAT and waited for spreads to normalize at 16:45 EAT.',
+          outcome: 'Missed the initial whipsaw stop hunt and captured the confirmed continuation move.',
+          keyTakeaway: 'Knowing the day and exact EAT release time is your first layer of risk defense.'
+        },
+        actionableChecklist: [
+          'Open Pillar 10 every Monday morning to map the week ahead.',
+          'Arm release alerts for high-impact events affecting your watchlist.',
+          'Align trades with the active session desk (NY, London, or Tokyo).'
+        ]
+      },
+      {
+        id: 'news-02',
+        number: '02',
+        title: 'Forecast vs Previous: Reading Release Projections',
+        levelTag: 'Intermediate',
+        duration: '7 min',
+        summary: 'Learn why surprise deviation against the forecast moves markets more than the headline number alone.',
+        concept: 'Institutional desks price in the consensus Forecast ahead of release. Sustained directional trends emerge when the Actual print beats or misses that Forecast by a meaningful margin.',
+        bulletPoints: [
+          'Actual above Forecast typically strengthens the releasing currency.',
+          'Actual below Forecast typically softens the releasing currency.',
+          'In-line prints often trigger short-lived fakeouts followed by prior-trend continuation.',
+          'Compare Forecast against Previous to gauge existing market expectations.'
+        ],
+        illustration: {
+          type: 'steplist',
+          title: '3-Step Projection Read',
+          caption: 'How to frame bias before the news candle closes',
+          content: '1. Check Consensus: Note the Forecast vs Previous figure.\n2. Map Pairs: USD strong pushes EUR/USD & Gold down, USD/JPY up.\n3. Confirm Reaction: Wait for the 15m close before committing risk.'
+        },
+        realWorldExample: {
+          pair: 'USD/CAD & USOIL',
+          context: 'CAD GDP m/m forecasted at 0.2% vs previous -0.3%.',
+          setup: 'Upside surprise favored CAD strength (SELL USD/CAD) only after H1 closed below support.',
+          outcome: 'Clean follow-through without fighting the initial 2-minute spread spike.',
+          keyTakeaway: 'Always prepare both upside and downside scenarios instead of guessing.'
+        },
+        actionableChecklist: [
+          'Read both upside and downside scenarios inside each expanded news card.',
+          'Never place tight stops inside the 15-minute blackout window.',
+          'Cross-check affected pairs on Pillar 04 before entering.'
+        ]
+      },
+      {
+        id: 'news-03',
+        number: '03',
+        title: 'Execution Playbook: Wait, Confirm, Then Execute',
+        levelTag: 'Core Execution',
+        duration: '6 min',
+        summary: 'Turn macro events into disciplined post-news opportunities with strict risk caps.',
+        concept: 'Retail traders lose money guessing the first tick of a release. Institutional desks wait for liquidity sweeps to clear, spreads to tighten, and structure to confirm before entering.',
+        bulletPoints: [
+          'Pause fresh market orders from 15 minutes before to 15 minutes after release.',
+          'Let the first impulse candle establish the post-news direction.',
+          'Enter on a controlled pullback retest rather than chasing an extended spike.',
+          'Enforce your standard risk cap regardless of how strong the news looks.'
+        ],
+        illustration: {
+          type: 'formula',
+          title: 'Post-News Execution Rule',
+          caption: 'Capital protection first, reaction second',
+          content: 'Blackout (-15m to +15m) -> Wait 15m Close -> Verify H1 Alignment -> Enter on Pullback Retest'
+        },
+        realWorldExample: {
+          pair: 'XAU/USD',
+          context: 'High-impact US release whipsawed Gold $18 up and down in 4 minutes.',
+          setup: 'Trader waited for the 15-minute close, confirmed normal spreads, and took a pullback aligned with H1 bias.',
+          outcome: 'Protected capital during slippage and entered with defined invalidation.',
+          keyTakeaway: 'Trading the reaction beats predicting the headline every time.'
+        },
+        actionableChecklist: [
+          'Check live spread normalization before clicking execute.',
+          'Verify entry matches your H1 trend anchor inside Pillar 04.',
+          'Log post-news trades and lessons inside Pillar 08.'
         ]
       }
     ]

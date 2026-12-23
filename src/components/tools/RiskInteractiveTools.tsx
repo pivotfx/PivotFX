@@ -123,7 +123,7 @@ export const RiskInteractiveTools: React.FC = () => {
 
               <div>
                 <label className="text-xs font-mono text-slate-400 block mb-1">
-                  Risk Percentage (% or Gilgil Rule)
+                  Risk Percentage (% or  Risk Rule)
                 </label>
                 <div className="relative">
                   <input
@@ -171,7 +171,7 @@ export const RiskInteractiveTools: React.FC = () => {
                 onClick={() => { setAccountBalance(50); setRiskPercent(4.0); setStopLossPips(20); }}
                 className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[#D4AF37] border border-[#D4AF37]/30"
               >
-                Gilgil $2 Cap ($50 Acc)
+                $2 Cap ($50 Acc)
               </button>
               <button
                 onClick={() => { setAccountBalance(1000); setRiskPercent(1.0); setStopLossPips(25); }}

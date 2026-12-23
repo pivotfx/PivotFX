@@ -53,7 +53,7 @@ export const TrustLegalPage: React.FC<TrustLegalPageProps> = ({ onNavigate, onOp
             <span>Pillar 8 • Radical Transparency</span>
           </div>
           <h1 className="text-2xl sm:text-4xl font-black text-white mt-1">
-            Trust, Gilgil Roots, Legal & Support
+            Trust, Roots, Legal & Support
           </h1>
           <p className="text-xs sm:text-sm text-slate-400 mt-1 max-w-2xl">
             The authentic story behind PivotFX Lab, our strict compliance disclosures, and answers to common Kenyan trader questions.
@@ -70,7 +70,7 @@ export const TrustLegalPage: React.FC<TrustLegalPageProps> = ({ onNavigate, onOp
                 : 'text-slate-400 hover:text-white'
             }`}
           >
-            The Gilgil Story
+            The Story
           </button>
           <button
             onClick={() => setActiveSubTab('legal')}
@@ -111,22 +111,22 @@ export const TrustLegalPage: React.FC<TrustLegalPageProps> = ({ onNavigate, onOp
           <div className="glass-panel rounded-3xl p-6 sm:p-10 border border-slate-800 space-y-6">
             <div className="flex items-center gap-2 text-xs font-mono text-[#00C261] font-bold uppercase">
               <MapPin className="w-4 h-4" />
-              <span>Gilgil, Nakuru County, Great Rift Valley, Kenya</span>
+              <span>Global Educational Trading Desk</span>
             </div>
 
             <h2 className="text-2xl sm:text-3xl font-black text-white leading-tight">
-              Why We Built PivotFX Lab in Gilgil
+              Why We Built PivotFX Lab at the desk
             </h2>
 
             <div className="space-y-4 text-xs sm:text-sm text-slate-300 leading-relaxed max-w-3xl">
               <p>
-                In 2024, in the quiet town of Gilgil, Kenya, our small group of traders fell into the same brutal trap that consumes thousands of young Kenyans every day: chasing massive green candlestick "towers".
+                In 2024, in the quiet town of Global Desk, our small group of traders fell into the same brutal trap that consumes thousands of young Kenyans every day: chasing massive green candlestick "towers".
               </p>
               <p>
                 We bought heavily at <strong className="text-red-400 font-mono">1.35450</strong> on MT4 without checking how far price had stretched above the 20 EMA or RSI divergence. We had no stop loss, risking far more than we could afford. In 15 minutes, the market formed an institutional rejection wick, crashing down 70+ pips. That single session taught us a permanent lesson in discipline.
               </p>
               <p>
-                Instead of quitting or buying fake VIP signals from Telegram scammers, we sat down in Gilgil and backtested a clear mechanical edge. We codified the <strong className="text-[#00C261]">1.35100 Reversal System</strong> and the immutable <strong className="text-white">$2 Survival Rule</strong>.
+                Instead of quitting or buying fake VIP signals from Telegram scammers, we sat down at the desk and backtested a clear mechanical edge. We codified the <strong className="text-[#00C261]">1.35100 Reversal System</strong> and the immutable <strong className="text-white">$2 Survival Rule</strong>.
               </p>
               <p>
                 PivotFX Lab is our free gift to the Kenyan trading community. We don't take your money. We don't sell bot subscriptions. We give you the compass (education), the net (AI scanner), and the math (risk management).
@@ -204,7 +204,7 @@ export const TrustLegalPage: React.FC<TrustLegalPageProps> = ({ onNavigate, onOp
               <div>
                 <strong className="text-white text-base block mb-1">1. Unregistered Educational Entity</strong>
                 <p>
-                  PivotFX Lab is an UNREGISTERED, non-commercial educational project based in Gilgil, Kenya. It is NOT a registered financial advisory firm, fund manager, dealer, or deposit-taking institution under the Capital Markets Authority (CMA) of Kenya.
+                  PivotFX Lab is an UNREGISTERED, non-commercial educational project based in Global Desk. It is NOT a registered financial advisory firm, fund manager, dealer, or deposit-taking institution under the Capital Markets Authority (CMA) of Kenya.
                 </p>
               </div>
 
@@ -294,12 +294,12 @@ export const TrustLegalPage: React.FC<TrustLegalPageProps> = ({ onNavigate, onOp
         <div className="glass-panel rounded-3xl p-6 sm:p-10 border border-slate-800 space-y-6 max-w-2xl mx-auto animate-in fade-in duration-200">
           <div className="flex items-center gap-2 text-xs font-mono text-[#00C261] font-bold uppercase">
             <Mail className="w-4 h-4" />
-            <span>Gilgil Community Support</span>
+            <span>Community Support</span>
           </div>
 
           <h2 className="text-2xl font-black text-white">Get in Touch with the Founders</h2>
           <p className="text-xs sm:text-sm text-slate-400">
-            Have a question about setting up your FXPesa demo, MT4 indicators, or the $2 rule? Write directly to our Gilgil team.
+            Have a question about setting up your FXPesa demo, MT4 indicators, or the $2 rule? Write directly to our PivotFX team.
           </p>
 
           <form onSubmit={handleSendFeedback} className="space-y-4 text-xs">

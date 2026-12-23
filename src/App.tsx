@@ -10,7 +10,8 @@ import { Navbar } from './components/common/Navbar';
 import { Footer } from './components/common/Footer';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
 import { LandingPage } from './pages/LandingPage';
-import { BellRing, ArrowUpRight, X, Home, Scan, Target, ShieldCheck } from 'lucide-react';
+import { GlobalNewsAlertWatcher } from './components/common/GlobalNewsAlertWatcher';
+import { BellRing, ArrowUpRight, X, Home, Scan, Newspaper, Target, ShieldCheck } from 'lucide-react';
 
 const PillarMasterclassPage = lazy(() =>
   import('./pages/PillarMasterclassPage').then((m) => ({ default: m.PillarMasterclassPage }))
@@ -235,10 +236,11 @@ export default function App() {
           aria-label="Primary Mobile Navigation"
           className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-[#080C14]/95 backdrop-blur-md border-t border-slate-800 pb-safe"
         >
-          <div className="grid grid-cols-4 h-14">
+          <div className="grid grid-cols-5 h-14">
             {[
               { id: 'landing' as PageTab, label: 'Home', icon: <Home className="w-[18px] h-[18px]" /> },
               { id: '/ai-scanner' as PageTab, label: 'Radar', icon: <Scan className="w-[18px] h-[18px]" /> },
+              { id: '/news-radar' as PageTab, label: 'News', icon: <Newspaper className="w-[18px] h-[18px]" /> },
               { id: '/strategy-vault' as PageTab, label: 'Strategy', icon: <Target className="w-[18px] h-[18px]" /> },
               { id: '/risk-management' as PageTab, label: 'Risk', icon: <ShieldCheck className="w-[18px] h-[18px]" /> },
             ].map((item) => {
@@ -260,6 +262,14 @@ export default function App() {
           </div>
         </nav>
       )}
+      <GlobalNewsAlertWatcher
+        onOpenPair={(pair) => {
+          void handleOpenPairInScanner(pair);
+        }}
+        onNavigateTab={(tab) => {
+          void handleSelectTab(tab);
+        }}
+      />
       {showLogoModal && (
         <Suspense fallback={null}>
           <DownloadLogoModal isOpen={showLogoModal} onClose={() => setShowLogoModal(false)} />

@@ -91,10 +91,10 @@ export const Footer: React.FC<FooterProps> = ({
             </ul>
           </div>
 
-          {/* Col 3: Masterclasses 06 - 09 (3 Cols on Desktop) */}
+          {/* Col 3: Masterclasses 06 - 10 (3 Cols on Desktop) */}
           <div className="lg:col-span-3 min-w-0 space-y-3">
             <h4 className="text-xs font-mono font-bold uppercase tracking-wider text-[#D4AF37]">
-              Masterclasses 06 – 09
+              Masterclasses 06 – 10
             </h4>
             <ul className="space-y-2.5 text-xs">
               <li>
@@ -133,6 +133,15 @@ export const Footer: React.FC<FooterProps> = ({
                   Pillar 09: Global Safety &amp; Kenya EAT Timer
                 </button>
               </li>
+              <li>
+                <button
+                  type="button"
+                  onClick={() => onSelectTab('/news-radar')}
+                  className="hover:text-white transition text-left block w-full leading-snug"
+                >
+                  Pillar 10: Trading News &amp; Macro Calendar
+                </button>
+              </li>
             </ul>
           </div>
 
@@ -145,7 +154,7 @@ export const Footer: React.FC<FooterProps> = ({
               Foreign exchange and CFDs carry risk of capital loss. Telemetry and AI scans are provided for structured education and risk modeling.
             </p>
             <div className="p-3 rounded-xl bg-slate-900 border border-slate-800 text-[11px] font-mono text-slate-300 space-y-1">
-              <span className="text-[#D4AF37] font-bold block">Gilgil $2 Protocol</span>
+              <span className="text-[#D4AF37] font-bold block">$2 Protocol</span>
               <span className="block leading-snug">
                 0.01 micro lot ($2.00 / 260 KES max risk cap).
               </span>

@@ -9,6 +9,13 @@ import {
 } from '../../utils/liveMarketEngine';
 import { audioAlertEngine } from '../../utils/audioAlerts';
 import {
+  TIMEZONE_OPTIONS,
+  getActiveTimezone,
+  getSelectedTimezoneId,
+  setSelectedTimezoneId,
+  subscribeTimezoneChange,
+} from '../../utils/timezonePreference';
+import {
   GraduationCap,
   CandlestickChart,
   Target,
@@ -27,7 +34,8 @@ import {
   Bell,
   Volume2,
   VolumeX,
-  Search
+  Search,
+  Newspaper
 } from 'lucide-react';
 
 interface NavbarProps {
@@ -57,8 +65,10 @@ export const Navbar: React.FC<NavbarProps> = ({
 
   const [eatTime, setEatTime] = useState<string>('');
   const [eatDay, setEatDay] = useState<string>('');
+  const [tzId, setTzId] = useState<string>(() => getSelectedTimezoneId());
+  const [tzShortLabel, setTzShortLabel] = useState<string>(() => getActiveTimezone().shortLabel);
   const [sessionStatus, setSessionStatus] = useState<{ label: string; isOpen: boolean }>({
-    label: 'Nairobi EAT',
+    label: 'Global Clock',
     isOpen: true,
   });
   const [activeOrders, setActiveOrders] = useState<Partial<Record<CurrencyPair, ActiveMarketOrder>>>(
@@ -133,15 +143,17 @@ export const Navbar: React.FC<NavbarProps> = ({
   useEffect(() => {
     const updateTime = () => {
       const now = new Date();
+      const activeTz = getActiveTimezone();
+      setTzShortLabel(activeTz.shortLabel);
       const timeStr = now.toLocaleTimeString('en-GB', {
-        timeZone: 'Africa/Nairobi',
+        timeZone: activeTz.timeZone,
         hour: '2-digit',
         minute: '2-digit',
         second: '2-digit',
         hour12: false,
       });
       const dayStr = new Intl.DateTimeFormat('en-GB', {
-        timeZone: 'Africa/Nairobi',
+        timeZone: activeTz.timeZone,
         weekday: 'short',
         day: '2-digit',
         month: 'short',
@@ -170,23 +182,32 @@ export const Navbar: React.FC<NavbarProps> = ({
       if (isWeekendClosed) {
         setSessionStatus({ label: 'Weekend · Crypto 24/7', isOpen: false });
       } else if (totalMin >= 600 && totalMin < 780) {
-        setSessionStatus({ label: 'London Open · Open', isOpen: true });
+        setSessionStatus({ label: 'London · Open', isOpen: true });
       } else if (totalMin >= 930 && totalMin < 1170) {
         setSessionStatus({ label: 'London/NY · Open', isOpen: true });
       } else if (totalMin >= 780 && totalMin < 930) {
-        setSessionStatus({ label: 'Midday Lull · Opens 15:30', isOpen: false });
+        setSessionStatus({ label: 'Midday Lull', isOpen: false });
       } else if (totalMin >= 1170 && totalMin < 1320) {
         setSessionStatus({ label: 'NY Late · Caution', isOpen: false });
       } else if (totalMin >= 1320 || totalMin < 180) {
-        setSessionStatus({ label: 'Rollover · Opens 03:00', isOpen: false });
+        setSessionStatus({ label: 'Rollover', isOpen: false });
       } else {
-        setSessionStatus({ label: 'Tokyo Range · Open', isOpen: true });
+        setSessionStatus({ label: 'Tokyo · Open', isOpen: true });
       }
     };
 
     updateTime();
-    const interval = setInterval(updateTime, 1000);
-    return () => clearInterval(interval);
+    const unsubTz = subscribeTimezoneChange(() => {
+      setTzId(getSelectedTimezoneId());
+      updateTime();
+    });
+    const interval = setInterval(() => {
+      if (!document.hidden) updateTime();
+    }, 1000);
+    return () => {
+      unsubTz();
+      clearInterval(interval);
+    };
   }, []);
 
   const navItems: { id: PageTab; label: string; icon: React.ReactNode }[] = [
@@ -200,6 +221,7 @@ export const Navbar: React.FC<NavbarProps> = ({
     { id: '/live-pulse', label: 'P7 Pulse', icon: <Activity className="w-3.5 h-3.5" /> },
     { id: '/growth-lab', label: 'P8 Funded', icon: <Award className="w-3.5 h-3.5" /> },
     { id: '/macro-safety', label: 'P9 Safety', icon: <Globe className="w-3.5 h-3.5" /> },
+    { id: '/news-radar', label: 'P10 News', icon: <Newspaper className="w-3.5 h-3.5" /> },
   ];
 
   const isLocked = killSwitchUntil && killSwitchUntil > Date.now();
@@ -300,17 +322,24 @@ export const Navbar: React.FC<NavbarProps> = ({
               )}
             </button>
 
-            <button
-              type="button"
-              onClick={() => onSelectTab('/macro-safety')}
-              className="flex items-center gap-1.5 px-2.5 2xl:px-3 py-1.5 rounded-xl bg-[#0B1120] hover:bg-slate-900 border border-slate-800 hover:border-[#D4AF37]/40 text-[11px] 2xl:text-xs font-mono transition whitespace-nowrap shrink-0"
-              title="Open Nairobi Session & Macro Safety Guard"
-            >
+            <div className="flex items-center gap-1.5 px-2 py-1 rounded-xl bg-[#0B1120] border border-slate-800 hover:border-[#D4AF37]/40 text-[11px] font-mono whitespace-nowrap shrink-0">
               <Clock className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
               <span className="text-white font-bold tabular-nums">
                 <span className="hidden 2xl:inline">{eatDay ? `${eatDay} · ` : ''}</span>
-                {eatTime} EAT
+                {eatTime}
               </span>
+              <select
+                aria-label="Select display timezone"
+                value={tzId}
+                onChange={(e) => setSelectedTimezoneId(e.target.value)}
+                className="bg-transparent text-[#D4AF37] font-bold text-[11px] outline-none cursor-pointer pr-0.5"
+              >
+                {TIMEZONE_OPTIONS.map((opt) => (
+                  <option key={opt.id} value={opt.id} className="bg-[#0B1120] text-slate-100">
+                    {opt.shortLabel}
+                  </option>
+                ))}
+              </select>
               <span aria-hidden="true" className="hidden 2xl:inline text-slate-600">·</span>
               <span
                 className={`hidden 2xl:inline font-bold ${
@@ -319,7 +348,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               >
                 {sessionStatus.label}
               </span>
-            </button>
+            </div>
 
             {onOpenQuickJump && (
               <button
@@ -495,14 +524,23 @@ export const Navbar: React.FC<NavbarProps> = ({
       {/* Mobile Drawer Navigation */}
       {mobileMenuOpen && (
         <div className="xl:hidden bg-[#0A0E18] border-b border-slate-800 px-4 pt-3 pb-6 space-y-3 max-h-[calc(100vh-3.5rem)] overflow-y-auto">
-          <div className="flex items-center justify-between p-2.5 rounded-xl bg-slate-900 border border-slate-800 text-xs font-mono tabular-nums">
-            <div className="flex items-center gap-2">
-              <Clock className="w-4 h-4 text-[#D4AF37]" />
-              <span className="text-white font-bold">{eatTime} EAT</span>
+          <div className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-900 border border-slate-800 text-xs font-mono tabular-nums">
+            <div className="flex items-center gap-2 min-w-0">
+              <Clock className="w-4 h-4 text-[#D4AF37] shrink-0" />
+              <span className="text-white font-bold whitespace-nowrap">{eatTime} {tzShortLabel}</span>
             </div>
-            <span className={sessionStatus.isOpen ? 'text-[#00C261] font-semibold' : 'text-amber-300 font-semibold'}>
-              {sessionStatus.label}
-            </span>
+            <select
+              aria-label="Select display timezone"
+              value={tzId}
+              onChange={(e) => setSelectedTimezoneId(e.target.value)}
+              className="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-[11px] text-[#D4AF37] font-bold outline-none"
+            >
+              {TIMEZONE_OPTIONS.map((opt) => (
+                <option key={opt.id} value={opt.id} className="bg-slate-950 text-slate-100">
+                  {opt.label}
+                </option>
+              ))}
+            </select>
           </div>
 
           <div className="grid grid-cols-2 gap-2">

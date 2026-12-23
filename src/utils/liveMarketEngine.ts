@@ -337,9 +337,12 @@ export interface HighImpactEconomicEvent {
   name: string;
   impact: 'HIGH' | 'EXTREME';
   timeEAT: string;
+  timestampMs?: number;
   minutesUntil: number;
   status: 'ACTIVE_NOW' | 'IMMINENT' | 'UPCOMING' | 'PASSED';
   tradingDirective: string;
+  forecast?: string;
+  previous?: string;
 }
 
 export interface ComputedTradeParams {
@@ -4002,27 +4005,77 @@ export function evaluateCandleSeriesAndTick(p: {
  * Tracks major central bank announcements, CPI releases, NFP, and bullion fixings in East Africa Time.
  */
 let cachedLiveCalendarEvents: Array<HighImpactEconomicEvent & { timestampMs?: number }> = [];
+let cachedCalendarSource: 'live-calendar' | 'eat-session-schedule' | null = null;
+let cachedCalendarFetchedAt = 0;
 let lastCalendarFetchMs = 0;
+let inFlightCalendarPromise: Promise<void> | null = null;
+const calendarListeners = new Set<() => void>();
+
+export function subscribeCalendarUpdates(listener: () => void): () => void {
+  calendarListeners.add(listener);
+  return () => {
+    calendarListeners.delete(listener);
+  };
+}
+
+function notifyCalendarListeners(): void {
+  calendarListeners.forEach((fn) => {
+    try {
+      fn();
+    } catch {
+      // Isolate listener errors
+    }
+  });
+}
+
+export function getCalendarSyncMeta(): {
+  source: 'live-calendar' | 'eat-session-schedule';
+  fetchedAt: number;
+  eventCount: number;
+} {
+  return {
+    source: cachedCalendarSource === 'live-calendar' && cachedLiveCalendarEvents.length > 0
+      ? 'live-calendar'
+      : 'eat-session-schedule',
+    fetchedAt: cachedCalendarFetchedAt,
+    eventCount: cachedLiveCalendarEvents.length,
+  };
+}
 
 export async function refreshLiveEconomicCalendar(force = false): Promise<void> {
   if (typeof fetch === 'undefined' || typeof window === 'undefined') return;
-  const now = Date.now();
-  if (!force && now - lastCalendarFetchMs < 3 * 60 * 1000) return;
-  lastCalendarFetchMs = now;
-  try {
-    const res = await fetch('/api/economic-calendar');
-    if (res.ok) {
-      const payload = (await res.json()) as {
-        source?: string;
-        events?: Array<HighImpactEconomicEvent & { timestampMs?: number }>;
-      };
-      if (Array.isArray(payload.events) && payload.events.length > 0) {
-        cachedLiveCalendarEvents = payload.events;
-      }
-    }
-  } catch {
-    // Silent fallback to recurring EAT session windows
+  if (inFlightCalendarPromise) {
+    return inFlightCalendarPromise;
   }
+  const now = Date.now();
+  const minCooldown = force ? 8 * 1000 : 2 * 60 * 1000;
+  if (cachedLiveCalendarEvents.length > 0 && now - lastCalendarFetchMs < minCooldown) return;
+  lastCalendarFetchMs = now;
+  inFlightCalendarPromise = (async () => {
+    try {
+      const res = await fetch('/api/economic-calendar', { cache: 'no-store' });
+      if (res.ok) {
+        const payload = (await res.json()) as {
+          source?: string;
+          fetchedAt?: number;
+          events?: Array<HighImpactEconomicEvent & { timestampMs?: number }>;
+        };
+        if (Array.isArray(payload.events) && payload.events.length > 0) {
+          cachedLiveCalendarEvents = payload.events;
+          cachedCalendarSource = payload.source === 'live-calendar' ? 'live-calendar' : 'eat-session-schedule';
+          cachedCalendarFetchedAt = payload.fetchedAt ?? Date.now();
+        } else {
+          cachedCalendarSource = 'eat-session-schedule';
+        }
+        notifyCalendarListeners();
+      }
+    } catch {
+      // Silent fallback to recurring EAT session windows
+    } finally {
+      inFlightCalendarPromise = null;
+    }
+  })();
+  return inFlightCalendarPromise;
 }
 
 export function getUpcomingEconomicEvents(): HighImpactEconomicEvent[] {
@@ -4044,9 +4097,12 @@ export function getUpcomingEconomicEvents(): HighImpactEconomicEvent[] {
         name: ev.name,
         impact: ev.impact,
         timeEAT: ev.timeEAT,
+        timestampMs: ev.timestampMs,
         minutesUntil: diffMins,
         status,
-        tradingDirective: ev.tradingDirective
+        tradingDirective: ev.tradingDirective,
+        forecast: ev.forecast,
+        previous: ev.previous
       };
     });
   }
@@ -4857,7 +4913,7 @@ export function computeRealChartTradeParams(p: {
               : storedCfg.targetProfitUsd ?? null
         };
 
-  // Baseline Gilgil Shield Risk Ceiling for uncustomized 0.01 micro lot
+  // Baseline Capital Shield Risk Ceiling for uncustomized 0.01 micro lot
   const maxRiskDollarCap = isGold || isBtc || isEth || isIndex || isOil ? 2.8 : 2.5;
   const hardSlCapPips = Math.floor(maxRiskDollarCap / pipValPerMicroLot);
 
@@ -7355,8 +7411,8 @@ async function refreshBackgroundRealOhlcCandles(force = false) {
       (Object.keys(quotes) as CurrencyPair[]).forEach((pName) => {
         const q = quotes[pName];
         if (q) {
-          const m15 = Array.isArray(q.m15Candles) && q.m15Candles.length >= 15 ? q.m15Candles.slice(-90) : cachedBackgroundCandles[pName]?.m15;
-          const h1 = Array.isArray(q.h1Candles) && q.h1Candles.length >= 15 ? q.h1Candles.slice(-120) : cachedBackgroundCandles[pName]?.h1;
+          const m15 = Array.isArray(q.m15Candles) && q.m15Candles.length >= 15 ? q.m15Candles.slice(-120) : cachedBackgroundCandles[pName]?.m15;
+          const h1 = Array.isArray(q.h1Candles) && q.h1Candles.length >= 15 ? q.h1Candles.slice(-420) : cachedBackgroundCandles[pName]?.h1;
           if (m15 || h1) {
             cachedBackgroundCandles[pName] = { m15, h1, fetchedAt: Date.now() };
           }
@@ -7481,10 +7537,10 @@ export async function fetchLiveMarketSnapshot(
               dailyOpen: q.dailyOpenPrice ?? liveMap[pName]?.dailyOpen
             };
             if (Array.isArray(q.m15Candles) && q.m15Candles.length >= 15) {
-              candleMap[pName] = q.m15Candles.slice(-60);
+              candleMap[pName] = q.m15Candles.slice(-120);
             }
             if (Array.isArray(q.h1Candles) && q.h1Candles.length >= 15) {
-              h1CandleMap[pName] = q.h1Candles.slice(-60);
+              h1CandleMap[pName] = q.h1Candles.slice(-420);
             }
           }
         });
@@ -7903,7 +7959,7 @@ export function computeDailyMacroSafetyReport(
       ? 'Global risk appetite is constructive (Equities/BTC supported, Yen carry calm). Trend-following pullbacks on GBP/USD, EUR/USD, EUR/JPY, and GBP/JPY have higher follow-through.'
       : riskRegime === 'RISK-OFF SAFE-HAVEN'
       ? 'Defensive safe-haven flows active (Capital rotating into Gold XAU/USD, Swiss Franc CHF & Japanese Yen JPY). Beware sharp downside wicks on risk crosses like GBP/JPY, EUR/JPY & AUD/USD.'
-      : 'Global macro flows are selective. Stick strictly to A+ liquidity sweeps and enforce the 0.01 micro lot Gilgil cap ($2.00 max risk).';
+      : 'Global macro flows are selective. Stick strictly to A+ liquidity sweeps and enforce the 0.01 micro lot risk cap ($2.00 max risk).';
 
   // East Africa Time (Nairobi UTC+3) Live Session Guard
   const now = new Date();
@@ -8161,7 +8217,7 @@ export function computeDailyMacroSafetyReport(
         ? `Live candle (${m.price}) holding above 20 EMA (${m.ema20}). Bullish structure intact unless USD spikes.`
         : `Live candle (${m.price}) trading below 20 EMA (${m.ema20}). Bearish order flow favored below ${m.keyLevel}.`;
 
-    const riskNote = `Gilgil Shield: 0.01 Micro Lot ($2.00 / 260 KES Max Cap) · ${kenyaTiming.currentWindowName}`;
+    const riskNote = `Capital Shield: 0.01 Micro Lot ($2.00 / 260 KES Max Cap) · ${kenyaTiming.currentWindowName}`;
 
     return {
       pair: m.pair,

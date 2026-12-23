@@ -104,18 +104,18 @@ export const PILLARS_LIST: PillarMeta[] = [
     badge: 'Discipline',
     category: 'Safety',
     highlight: 'Pip, Margin & XP',
-    subPillars: ['Trade Log & Win/Loss Ratio', 'Gilgil $2 Survival Rule Calc', 'Pip & Margin Calculators'],
+    subPillars: ['Trade Log & Win/Loss Ratio', '$2 Survival Rule Calc', 'Pip & Margin Calculators'],
   },
   {
     id: 'trust-legal',
     number: '08',
     title: 'Trust & Legal',
-    shortDesc: 'Gilgil Story, 1296 Loss & CMA',
+    shortDesc: 'Case Study, Risk & Compliance',
     icon: <ShieldCheck className="w-4 h-4" />,
     badge: 'Transparency',
     category: 'Safety',
     highlight: 'Authentic Roots',
-    subPillars: ['Gilgil 1296 Loss vs 1291 Win', 'CMA Kenya Segregation Rules', 'Deriv Synthetics Warning'],
+    subPillars: ['1296 Loss vs 1291 Win', 'CMA Kenya Segregation Rules', 'Deriv Synthetics Warning'],
   },
 ];
 

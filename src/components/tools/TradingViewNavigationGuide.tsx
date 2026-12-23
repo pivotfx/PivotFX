@@ -470,7 +470,7 @@ export const TradingViewNavigationGuide: React.FC = () => {
       shortcut: 'Click "Trading Panel" at bottom',
       iconName: 'Laptop',
       whatItDoes: 'A built-in simulated execution broker that gives you a $100,000 virtual balance to buy, sell, set take profits, and trail stop losses on live tick data without risking real money.',
-      whyNewbiesNeedIt: 'Allows beginners to practice executing orders, testing the Gilgil $2 rule, and calculating position sizing directly on TradingView charts before depositing money with FXPesa or HFM.',
+      whyNewbiesNeedIt: 'Allows beginners to practice executing orders, testing the $2 rule, and calculating position sizing directly on TradingView charts before depositing money with FXPesa or HFM.',
       stepByStepHowToUse: [
         '1. Click the "Trading Panel" tab at the very bottom of the screen.',
         '2. Click "Paper Trading by TradingView" -> Connect.',

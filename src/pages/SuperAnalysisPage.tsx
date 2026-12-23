@@ -347,7 +347,7 @@ export const SuperAnalysisPage: React.FC<SuperAnalysisPageProps> = ({
     { value: 'M1', label: '1 Minute (M1)', sublabel: 'Scalping high noise' },
     { value: 'M5', label: '5 Minutes (M5)', sublabel: 'London open entries' },
     { value: 'M10', label: '10 Minutes (M10)', sublabel: 'Precision intraday filter' },
-    { value: 'M15', label: '15 Minutes (M15)', sublabel: 'Gilgil Core Standard', badge: 'Recommended' },
+    { value: 'M15', label: '15 Minutes (M15)', sublabel: 'Core Execution Standard', badge: 'Recommended' },
     { value: 'H1', label: '1 Hour (H1)', sublabel: 'Session momentum' },
     { value: 'H4', label: '4 Hours (H4)', sublabel: 'Macro trend filter' },
     { value: 'D1', label: 'Daily (D1)', sublabel: 'Institutional bias' },
@@ -560,7 +560,7 @@ export const SuperAnalysisPage: React.FC<SuperAnalysisPageProps> = ({
           caseType: 'validated_win' as const,
         }
       : {
-          title: 'Overextension Caution (Gilgil 1.35450 Trap Warning)',
+          title: 'Overextension Caution (1.35450 Trap Warning)',
           description: HISTORICAL_GILGIL_CASES.towerLoss.description,
           caseType: 'warning_loss' as const,
         };
@@ -1035,7 +1035,7 @@ export const SuperAnalysisPage: React.FC<SuperAnalysisPageProps> = ({
               <div className="space-y-1">
                 <label className="text-xs font-semibold text-slate-300 flex items-center justify-between">
                   <span className="flex items-center gap-1.5">
-                    <span className="w-3 h-0.5 bg-cyan-400 inline-block" /> EMA 20 (Cyan)
+                    <span className="w-3 h-0.5 bg-cyan-400 inline-block" /> EMA 20
                   </span>
                   <span className="text-[10px] text-slate-400 font-mono">Fast MA</span>
                 </label>
@@ -1052,7 +1052,7 @@ export const SuperAnalysisPage: React.FC<SuperAnalysisPageProps> = ({
               <div className="space-y-1">
                 <label className="text-xs font-semibold text-slate-300 flex items-center justify-between">
                   <span className="flex items-center gap-1.5">
-                    <span className="w-3 h-0.5 bg-amber-400 inline-block" /> EMA 50 (Orange)
+                    <span className="w-3 h-0.5 bg-amber-400 inline-block" /> EMA 50
                   </span>
                   <span className="text-[10px] text-slate-400 font-mono">Slow MA</span>
                 </label>
@@ -1422,7 +1422,7 @@ export const SuperAnalysisPage: React.FC<SuperAnalysisPageProps> = ({
                 </ul>
               </div>
 
-              {/* Historical Gilgil Lore Reference */}
+              {/* Historical Lore Reference */}
               <div
                 className={`p-4 rounded-2xl border text-xs space-y-2 ${
                   effectiveScore >= 72

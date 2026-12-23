@@ -589,363 +589,313 @@ export const MultiMarketRadarEngine: React.FC<MultiMarketRadarEngineProps> = ({
   const TIMEFRAME_CHOICES: Timeframe[] = ['M1', 'M5', 'M10', 'M15', 'H1', 'H4', 'D1'];
 
   return (
-    <div className="space-y-6">
-      {/* INSTITUTIONAL PROP DESK TOOLBAR */}
-      <div className="p-3.5 rounded-2xl bg-gradient-to-r from-[#0d1424] via-[#090e1a] to-[#0d1424] border border-amber-500/30 flex flex-wrap items-center justify-between gap-3 shadow-xl">
-        <div className="flex items-center space-x-2.5">
-          <span className="px-2.5 py-1 rounded-lg bg-amber-500/20 text-amber-300 border border-amber-500/30 text-[11px] font-bold font-mono uppercase tracking-wider flex items-center space-x-1.5">
-            <Award className="w-3.5 h-3.5 text-amber-400" />
-            <span>Dennis.K.M Prop Desk Suite</span>
-          </span>
-          <span className="text-[10px] text-slate-400 font-mono hidden md:inline">
-            Risk Engine: ${(riskConfig.accountBalanceUsd * (riskConfig.riskPct / 100)).toFixed(2)} ({riskConfig.riskPct}% of ${riskConfig.accountBalanceUsd.toLocaleString()})
-          </span>
-        </div>
-
-        <div className="flex items-center gap-2 flex-wrap">
-          {/* Confluence Matrix Button */}
-          <button
-            type="button"
-            onClick={() => setShowConfluenceModal(true)}
-            className="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-amber-500/20 text-amber-300 border border-amber-500/30 text-xs font-mono font-bold flex items-center space-x-1.5 transition active:scale-95"
-            title="Open Multi-Timeframe M5/M15/H1/H4 Confluence Grid"
-          >
-            <BarChart3 className="w-3.5 h-3.5 text-amber-400" />
-            <span>4-TF Confluence</span>
-          </button>
-
-          {/* Drawdown Guard Button */}
-          <button
-            type="button"
-            onClick={() => setShowDrawdownModal(true)}
-            className={`px-3 py-1.5 rounded-xl border text-xs font-mono font-bold flex items-center space-x-1.5 transition active:scale-95 ${
-              propAccount.isCircuitBreakerTripped
-                ? 'bg-rose-500/20 text-rose-300 border-rose-500/40'
-                : 'bg-slate-900 hover:bg-cyan-500/20 text-cyan-300 border-cyan-500/30'
-            }`}
-            title="Open Prop Firm Drawdown Meter & Circuit Breaker"
-          >
-            <Shield className="w-3.5 h-3.5 text-cyan-400" />
-            <span>Drawdown Guard (${(propAccount.accountSize / 1000).toFixed(0)}K)</span>
-          </button>
-
-          {/* News Guard Button */}
-          <button
-            type="button"
-            onClick={() => setShowNewsModal(true)}
-            className="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-rose-500/20 text-rose-300 border border-rose-500/30 text-xs font-mono font-bold flex items-center space-x-1.5 transition active:scale-95"
-            title="High-Impact Red Folder Economic Calendar"
-          >
-            <Radio className="w-3.5 h-3.5 text-rose-400" />
-            <span>News Guard</span>
-          </button>
-
-          {/* Prop Journal Button */}
-          <button
-            type="button"
-            onClick={() => setShowJournalModal(true)}
-            className="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-xs font-mono font-bold flex items-center space-x-1.5 transition active:scale-95"
-            title="Open Prop Trade Journal & Win Rate Analytics"
-          >
-            <BookOpen className="w-3.5 h-3.5 text-emerald-400" />
-            <span>Prop Journal ({journalTrades.length})</span>
-          </button>
-
-          {/* Audio Chime Master Toggle */}
-          <button
-            type="button"
-            onClick={handleToggleSound}
-            className={`p-1.5 rounded-xl border transition ${
-              isAudioActive
-                ? 'bg-amber-500/20 text-amber-400 border-amber-500/40 hover:bg-amber-500/30'
-                : 'bg-slate-900 text-slate-500 border-slate-800 hover:text-slate-300'
-            }`}
-            title={isAudioActive ? 'Web Audio Chimes Active (Click to Mute)' : 'Web Audio Chimes Muted (Click to Unmute)'}
-          >
-            {isAudioActive ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
-          </button>
-        </div>
-      </div>
-
-      {/* 1. TOP SPEED SCANNER HEADER: LIVE SYNC + ALL-MARKET, 1H TREND-LOCK & DEEP AI SCAN BUTTONS */}
-      <div className="p-5 sm:p-6 rounded-2xl bg-slate-950 border border-slate-800 flex flex-col xl:flex-row items-start xl:items-center justify-between gap-4">
-        <div className="space-y-1.5">
-          <div className="flex items-center gap-2 text-xs font-mono text-slate-400 flex-wrap tabular-nums">
-            <span className="text-[#00C261] font-bold">24/7 Real-Time Sync</span>
-            <span aria-hidden="true">·</span>
-            <span className="text-[#D4AF37]">
-              {feedConnected ? 'Interbank & Crypto Stream Active' : 'Calibrated Real-Time Feed'}
-            </span>
-            <span aria-hidden="true">·</span>
-            <span className="text-white font-bold">{lastScannedTime}</span>
+    <div className="space-y-4 sm:space-y-5">
+      {/* 1. CLEAN INSTITUTIONAL RADAR HEADER */}
+      <div className="space-y-3">
+        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-3">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2 text-xs font-mono text-slate-400 tabular-nums flex-wrap">
+              <span className="inline-block w-1.5 h-1.5 rounded-full bg-[#00C261]" />
+              <span className="text-slate-200 font-medium">
+                {feedConnected ? 'Live Stream' : 'Calibrated Feed'}
+              </span>
+              <span aria-hidden="true" className="text-slate-700">·</span>
+              <span>{lastScannedTime}</span>
+              <span aria-hidden="true" className="text-slate-700 hidden sm:inline">·</span>
+              <span className="text-slate-500 hidden sm:inline">
+                Risk {riskConfig.riskPct}% (${(riskConfig.accountBalanceUsd * (riskConfig.riskPct / 100)).toFixed(2)})
+              </span>
+            </div>
+            <h3 className="text-xl sm:text-2xl font-bold text-white tracking-tight">
+              AI Market Radar
+            </h3>
           </div>
 
-          <h3 className="text-xl sm:text-2xl font-black text-white">
-            AI Market Radar · Sorted Top % to Least %
-          </h3>
-          <p className="text-xs text-slate-300 font-mono max-w-3xl">
-            Ranked from Top % gainer to Least % with 1H Institutional Trend Anchor. 2–3 counter candles are classified as 20/50 EMA value retracements (Sell the Rally in downtrends / Buy the Dip in uptrends).
-          </p>
+          {/* Primary Scan Actions — clean hairline + single Sovereign Gold CTA */}
+          <div className="flex items-center gap-1.5 overflow-x-auto touch-scroll-x -mx-1 px-1 pb-0.5 lg:pb-0">
+            <button
+              type="button"
+              onClick={() => handleRunScan('rescan')}
+              disabled={isScanning}
+              className={`min-h-[38px] px-3 py-1.5 rounded-lg font-medium text-xs flex items-center gap-1.5 transition whitespace-nowrap shrink-0 border ${
+                activeScanMode === 'rescan' && !focusedMarket
+                  ? 'bg-slate-800 text-white border-slate-600'
+                  : 'bg-[#0C1220] hover:bg-slate-800/80 text-slate-300 border-slate-800'
+              }`}
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${isScanning && activeScanMode === 'rescan' ? 'animate-spin' : ''}`} />
+              <span>Rescan</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleRunScan('scan_all')}
+              disabled={isScanning}
+              className={`min-h-[38px] px-3 py-1.5 rounded-lg font-medium text-xs flex items-center gap-1.5 transition whitespace-nowrap shrink-0 border ${
+                activeScanMode === 'scan_all' && !focusedMarket
+                  ? 'bg-slate-800 text-white border-slate-600'
+                  : 'bg-[#0C1220] hover:bg-slate-800/80 text-slate-300 border-slate-800'
+              }`}
+            >
+              <Radar className={`w-3.5 h-3.5 ${isScanning && activeScanMode === 'scan_all' ? 'animate-spin' : ''}`} />
+              <span>Scan All</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleRunScan('h1_trend_lock')}
+              disabled={isScanning}
+              title="Lock all 15 pairs to 1H timeframe, eliminate counter-candle noise, and enforce 20/50 EMA trend fidelity"
+              className={`min-h-[38px] px-3 py-1.5 rounded-lg font-medium text-xs flex items-center gap-1.5 transition whitespace-nowrap shrink-0 border ${
+                activeScanMode === 'h1_trend_lock'
+                  ? 'bg-[#D4AF37]/15 text-[#F3D36B] border-[#D4AF37]/45'
+                  : 'bg-[#0C1220] hover:bg-slate-800/80 text-slate-300 border-slate-800'
+              }`}
+            >
+              <ShieldCheck className={`w-3.5 h-3.5 ${isScanning && activeScanMode === 'h1_trend_lock' ? 'animate-spin' : ''}`} />
+              <span>1H Lock</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleRunScan('precision_ai')}
+              disabled={isScanning}
+              title="High-speed Precision AI Scan: filters Pivot walls, climax wicks & toxic spreads, ranks highest win-probability & Sniper Limit setups"
+              className={`min-h-[38px] px-3 py-1.5 rounded-lg font-medium text-xs flex items-center gap-1.5 transition whitespace-nowrap shrink-0 border ${
+                activeScanMode === 'precision_ai'
+                  ? 'bg-emerald-950/60 text-[#00C261] border-[#00C261]/40'
+                  : 'bg-[#0C1220] hover:bg-slate-800/80 text-slate-300 border-slate-800'
+              }`}
+            >
+              <Zap className={`w-3.5 h-3.5 ${isScanning && activeScanMode === 'precision_ai' ? 'animate-spin' : ''}`} />
+              <span>Precision</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleRunScan('deep_ai')}
+              disabled={isScanning}
+              className="min-h-[38px] px-3.5 py-1.5 rounded-lg btn-gold text-black font-bold text-xs flex items-center gap-1.5 transition whitespace-nowrap shrink-0"
+            >
+              <Sparkles className={`w-3.5 h-3.5 ${isScanning && activeScanMode === 'deep_ai' ? 'animate-spin' : ''}`} />
+              <span>Deep AI</span>
+            </button>
+          </div>
         </div>
 
-        {/* SCAN CONTROLS: MT5 EA Auto | Super AI Auto | Scan All | Rescan | 1H Trend-Lock | Deep AI */}
-        <div className="flex items-center gap-2 flex-wrap shrink-0 w-full xl:w-auto">
-          <button
-            type="button"
-            onClick={() => {
-              const nextState = globalLiveStream.toggleEaAutoPilot();
-              setScanBanner(
-                nextState
-                  ? 'MT5 EA AUTO-PILOT ACTIVATED · Qualified READY_ENTER setups auto-stage, SL trails (0.55x ATR / +55% lock), 50% banks at TP1, and TP2/SL hits auto-settle.'
-                  : 'MT5 EA AUTO-PILOT PAUSED · Manual confirmation & existing active SL/TP tracking remain active.'
+        {/* Quiet Single-Line Prop Controls & Automation Strip (Scrollable on Mobile) */}
+        <div className="flex items-center justify-between gap-2 overflow-x-auto touch-scroll-x -mx-1 px-1 py-2 border-y border-slate-800/70 text-xs font-mono">
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => setShowConfluenceModal(true)}
+              className="min-h-[32px] px-2.5 py-1 rounded-md text-slate-300 hover:text-white hover:bg-slate-800/60 transition flex items-center gap-1.5 whitespace-nowrap"
+              title="Open Multi-Timeframe M5/M15/H1/H4 Confluence Grid"
+            >
+              <BarChart3 className="w-3.5 h-3.5 text-slate-400" />
+              <span>4-TF</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShowDrawdownModal(true)}
+              className={`min-h-[32px] px-2.5 py-1 rounded-md transition flex items-center gap-1.5 whitespace-nowrap ${
+                propAccount.isCircuitBreakerTripped
+                  ? 'bg-rose-950/60 text-rose-300'
+                  : 'text-slate-300 hover:text-white hover:bg-slate-800/60'
+              }`}
+              title="Open Prop Firm Drawdown Meter & Circuit Breaker"
+            >
+              <Shield className="w-3.5 h-3.5 text-slate-400" />
+              <span>Guard ${(propAccount.accountSize / 1000).toFixed(0)}K</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShowNewsModal(true)}
+              className="min-h-[32px] px-2.5 py-1 rounded-md text-slate-300 hover:text-white hover:bg-slate-800/60 transition flex items-center gap-1.5 whitespace-nowrap"
+              title="High-Impact Red Folder Economic Calendar"
+            >
+              <Radio className="w-3.5 h-3.5 text-slate-400" />
+              <span>News</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShowJournalModal(true)}
+              className="min-h-[32px] px-2.5 py-1 rounded-md text-slate-300 hover:text-white hover:bg-slate-800/60 transition flex items-center gap-1.5 whitespace-nowrap"
+              title="Open Prop Trade Journal & Win Rate Analytics"
+            >
+              <BookOpen className="w-3.5 h-3.5 text-slate-400" />
+              <span>Journal ({journalTrades.length})</span>
+            </button>
+          </div>
+
+          <div className="flex items-center gap-1.5 shrink-0 pl-2 border-l border-slate-800/80">
+            <button
+              type="button"
+              onClick={() => {
+                const nextState = globalLiveStream.toggleEaAutoPilot();
+                setScanBanner(
+                  nextState
+                    ? 'MT5 EA Auto-Pilot enabled — qualified READY setups auto-stage with trailing SL and partial TP1 banking.'
+                    : 'MT5 EA Auto-Pilot paused — manual confirmation active.'
+                );
+                setTimeout(() => setScanBanner(null), 5000);
+              }}
+              className={`min-h-[32px] px-2.5 py-1 rounded-md font-medium flex items-center gap-1.5 transition whitespace-nowrap ${
+                eaAutoPilot
+                  ? 'bg-emerald-950/60 text-[#00C261] border border-[#00C261]/30'
+                  : 'text-slate-400 hover:text-white hover:bg-slate-800/60'
+              }`}
+              title="Toggle MT5-style autonomous EA Auto-Pilot"
+            >
+              <Bot className="w-3.5 h-3.5" />
+              <span>EA {eaAutoPilot ? 'On' : 'Off'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => globalLiveStream.setSuperAiAuto(!superAiAuto)}
+              className={`min-h-[32px] px-2.5 py-1 rounded-md font-medium flex items-center gap-1.5 transition whitespace-nowrap ${
+                superAiAuto
+                  ? 'bg-emerald-950/60 text-[#00C261] border border-[#00C261]/30'
+                  : 'text-slate-400 hover:text-white hover:bg-slate-800/60'
+              }`}
+            >
+              <Activity className="w-3.5 h-3.5" />
+              <span>Super AI {superAiAuto ? 'On' : 'Off'}</span>
+            </button>
+
+            {(() => {
+              const armedCount = pendingLimits.filter((l) => l.status === 'PENDING').length;
+              return (
+                <>
+                  {armedCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => globalLiveStream.requestOpenScannerView('trade_log')}
+                      className="min-h-[32px] px-2.5 py-1 rounded-md bg-amber-950/50 text-amber-300 border border-amber-500/30 font-semibold whitespace-nowrap"
+                    >
+                      Limits ({armedCount})
+                    </button>
+                  )}
+                  {eaCircuitBreaker.tripped && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        globalLiveStream.resetEaCircuitBreaker();
+                        setScanBanner('EA Circuit Breaker Reset · Protection counter cleared.');
+                        setTimeout(() => setScanBanner(null), 4000);
+                      }}
+                      className="min-h-[32px] px-2.5 py-1 rounded-md bg-rose-950/70 text-rose-200 border border-rose-500/40 font-semibold whitespace-nowrap"
+                    >
+                      Reset CB
+                    </button>
+                  )}
+                </>
               );
-              setTimeout(() => setScanBanner(null), 5500);
-            }}
-            className={`px-3.5 py-2.5 rounded-xl font-mono font-black text-xs flex items-center gap-1.5 transition whitespace-nowrap shrink-0 border ${
-              eaAutoPilot
-                ? 'bg-[#00C261] text-black border-[#00C261] shadow-lg shadow-[#00C261]/25'
-                : 'bg-slate-900 text-amber-300 hover:text-white border-amber-500/50'
-            }`}
-            title="Toggle MT5-style autonomous EA Auto-Pilot (auto-stages READY setups, trails SL, 50% TP1 partial bank, closes TP2/SL hits)"
-          >
-            <Bot className="w-3.5 h-3.5" />
-            <span>MT5 EA Auto: {eaAutoPilot ? 'ON' : 'OFF'}</span>
-          </button>
+            })()}
 
-          <button
-            type="button"
-            onClick={() => {
-              const nextSound = globalLiveStream.toggleSoundAlerts();
-              if (audioAlertEngine.isEnabled() !== nextSound) {
-                audioAlertEngine.toggle();
-              }
-              setIsAudioActive(nextSound);
-              setSoundAlertsEnabled(nextSound);
-            }}
-            className={`px-3 py-2.5 rounded-xl font-mono font-bold text-xs flex items-center gap-1.5 transition whitespace-nowrap shrink-0 border ${
-              soundAlertsEnabled
-                ? 'bg-amber-950/60 text-amber-300 border-amber-500/50'
-                : 'bg-slate-900 text-slate-400 hover:text-white border-slate-800'
-            }`}
-            title="Toggle crisp Web Audio chimes on Limit fills, TP1 partial bank, and price alerts"
-          >
-            {soundAlertsEnabled ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
-            <span>Sound: {soundAlertsEnabled ? 'ON' : 'OFF'}</span>
-          </button>
-
-          {(() => {
-            const armedCount = pendingLimits.filter((l) => l.status === 'PENDING').length;
-            return (
-              <div className="flex items-center gap-1.5 shrink-0">
-                {armedCount > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => globalLiveStream.requestOpenScannerView('trade_log')}
-                    className="px-3 py-2.5 rounded-xl bg-amber-500/15 text-amber-300 border border-amber-500/45 font-mono font-black text-xs whitespace-nowrap"
-                    title="View armed Sniper BUY/SELL LIMIT orders in Trade Log"
-                  >
-                    Limits Armed: {armedCount}
-                  </button>
-                )}
-                {eaCircuitBreaker.tripped && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      globalLiveStream.resetEaCircuitBreaker();
-                      setScanBanner('EA Circuit Breaker Reset · Protection counter cleared.');
-                      setTimeout(() => setScanBanner(null), 4000);
-                    }}
-                    className="px-3 py-2.5 rounded-xl bg-rose-950/80 hover:bg-rose-900 text-rose-200 border border-rose-500/60 font-mono font-black text-xs whitespace-nowrap"
-                    title={eaCircuitBreaker.reason || 'Daily drawdown or loss-streak circuit breaker tripped'}
-                  >
-                    CB Tripped · Reset
-                  </button>
-                )}
-              </div>
-            );
-          })()}
-
-          <button
-            type="button"
-            onClick={() => globalLiveStream.setSuperAiAuto(!superAiAuto)}
-            className={`px-3.5 py-2.5 rounded-xl font-mono font-bold text-xs flex items-center gap-1.5 transition whitespace-nowrap shrink-0 border ${
-              superAiAuto
-                ? 'bg-emerald-950/70 text-[#00C261] border-[#00C261]/60'
-                : 'bg-slate-900 text-slate-400 hover:text-white border-slate-800'
-            }`}
-          >
-            <Activity className="w-3.5 h-3.5" />
-            <span>Super AI Auto: {superAiAuto ? 'ON' : 'OFF'}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => handleRunScan('scan_all')}
-            disabled={isScanning}
-            className={`px-3.5 py-2.5 rounded-xl font-mono font-bold text-xs uppercase tracking-wider flex items-center gap-1.5 transition whitespace-nowrap shrink-0 ${
-              activeScanMode === 'scan_all' && !focusedMarket
-                ? 'bg-cyan-400 text-black'
-                : 'bg-slate-900 hover:bg-slate-800 text-cyan-300 border border-slate-700'
-            }`}
-          >
-            <Radar className={`w-3.5 h-3.5 ${isScanning && activeScanMode === 'scan_all' ? 'animate-spin' : ''}`} />
-            <span>Scan All</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => handleRunScan('rescan')}
-            disabled={isScanning}
-            className={`px-3.5 py-2.5 rounded-xl font-mono font-bold text-xs uppercase tracking-wider flex items-center gap-1.5 transition whitespace-nowrap shrink-0 ${
-              activeScanMode === 'rescan' && !focusedMarket
-                ? 'bg-[#00C261] text-black'
-                : 'bg-slate-900 hover:bg-slate-800 text-[#00C261] border border-slate-700'
-            }`}
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${isScanning && activeScanMode === 'rescan' ? 'animate-spin' : ''}`} />
-            <span>Rescan</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => handleRunScan('h1_trend_lock')}
-            disabled={isScanning}
-            title="Lock all 15 pairs to 1H timeframe, eliminate counter-candle noise, and enforce 20/50 EMA trend fidelity"
-            className={`px-4 py-2.5 rounded-xl font-mono font-black text-xs uppercase tracking-wider flex items-center gap-1.5 transition whitespace-nowrap shrink-0 border ${
-              activeScanMode === 'h1_trend_lock'
-                ? 'bg-[#D4AF37] text-black border-[#D4AF37] shadow-lg shadow-[#D4AF37]/20'
-                : 'bg-slate-900 hover:bg-slate-800 text-[#D4AF37] border-[#D4AF37]/50'
-            }`}
-          >
-            <ShieldCheck className={`w-3.5 h-3.5 ${isScanning && activeScanMode === 'h1_trend_lock' ? 'animate-spin' : ''}`} />
-            <span>1H Trend-Lock Scan</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => handleRunScan('precision_ai')}
-            disabled={isScanning}
-            title="High-speed Precision AI Scan: filters Pivot walls, climax wicks & toxic spreads, ranks highest win-probability & Sniper Limit setups, and auto-audits Top-2 edges"
-            className={`px-4 py-2.5 rounded-xl font-mono font-black text-xs uppercase tracking-wider flex items-center gap-1.5 transition whitespace-nowrap shrink-0 border ${
-              activeScanMode === 'precision_ai'
-                ? 'bg-[#00C261] text-black border-[#00C261] shadow-lg shadow-[#00C261]/25'
-                : 'bg-emerald-950/70 hover:bg-emerald-900/70 text-[#00C261] border-[#00C261]/60'
-            }`}
-          >
-            <Zap className={`w-3.5 h-3.5 ${isScanning && activeScanMode === 'precision_ai' ? 'animate-spin' : ''}`} />
-            <span>Precision AI Scan</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => handleRunScan('deep_ai')}
-            disabled={isScanning}
-            className="px-4 py-2.5 rounded-xl btn-gold text-black font-black text-xs uppercase tracking-wider flex items-center gap-1.5 transition whitespace-nowrap shrink-0"
-          >
-            <Sparkles className={`w-3.5 h-3.5 ${isScanning && activeScanMode === 'deep_ai' ? 'animate-spin' : ''}`} />
-            <span>Deep AI Scan</span>
-          </button>
-        </div>
-      </div>
-
-      {/* 2. TODAY & THIS HOUR GLOBAL MACRO + NAIROBI COUNTDOWN BANNER */}
-      <div className="p-4 sm:p-5 rounded-2xl bg-[#0B1222] border border-[#D4AF37]/40 flex flex-col lg:flex-row lg:items-center justify-between gap-3 text-xs font-mono tabular-nums">
-        <div className="space-y-1">
-          <div className="flex items-center gap-2 flex-wrap">
-            <span className="px-2.5 py-0.5 rounded-lg bg-[#D4AF37] text-black font-black">
-              {dailyMacroDirective.source === 'gemini-4-hydrogen' || dailyMacroDirective.source === 'gemini-3.8-flash'
-                ? 'SUPER AI MACRO DIRECTIVE'
-                : 'AI SESSION DIRECTIVE'}
-            </span>
-            <strong className="text-white text-sm">{dailyMacroDirective.headline}</strong>
-          </div>
-          <p className="text-slate-300 leading-relaxed">{dailyMacroDirective.hourlyOutlook}</p>
-        </div>
-
-        <div className="flex items-center gap-3 flex-wrap shrink-0 bg-slate-950/90 px-4 py-2.5 rounded-xl border border-slate-800">
-          <Clock className="w-4 h-4 text-[#D4AF37] shrink-0" />
-          <div>
-            <span className="text-[10px] text-slate-400 block">Nairobi Time · Active Window</span>
-            <strong className="text-white">
-              {macroContext.eatTimeString} ·{' '}
-              <span className="text-[#00C261]">{macroContext.sessionWindowName}</span>
-            </strong>
+            <button
+              type="button"
+              onClick={() => {
+                const nextSound = globalLiveStream.toggleSoundAlerts();
+                if (audioAlertEngine.isEnabled() !== nextSound) {
+                  audioAlertEngine.toggle();
+                }
+                setIsAudioActive(nextSound);
+                setSoundAlertsEnabled(nextSound);
+              }}
+              className={`min-h-[32px] w-8 flex items-center justify-center rounded-md transition ${
+                soundAlertsEnabled
+                  ? 'text-[#D4AF37] bg-[#D4AF37]/10'
+                  : 'text-slate-500 hover:text-slate-300 hover:bg-slate-800/60'
+              }`}
+              title={soundAlertsEnabled ? 'Sound Alerts Active (Click to Mute)' : 'Sound Alerts Muted (Click to Unmute)'}
+              aria-label={soundAlertsEnabled ? 'Mute sound alerts' : 'Unmute sound alerts'}
+            >
+              {soundAlertsEnabled ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
+            </button>
           </div>
         </div>
       </div>
 
-      {/* 2B. HIGH-IMPACT ECONOMIC NEWS & SPREAD VOLATILITY SHIELD + LIVE PROOF LEDGER STRIP */}
+      {/* 2. UNIFIED LIVE TELEMETRY STRIP (Directive + News + Expandable Signal Proof) */}
       {(() => {
         const events = getUpcomingEconomicEvents();
         const activeOrImminent = events.find((e) => e.status === 'ACTIVE_NOW' || e.status === 'IMMINENT');
         const nextEvent = events.find((e) => e.status !== 'PASSED') || events[0];
 
         return (
-          <div className="space-y-2.5">
-            <div className="p-3.5 sm:p-4 rounded-2xl bg-slate-950 border border-slate-800 flex flex-col md:flex-row md:items-center justify-between gap-3 text-xs font-mono">
-              <div className="flex items-center gap-2.5 flex-wrap">
-                <span
-                  className={`px-2.5 py-1 rounded-lg font-black text-[10px] flex items-center gap-1.5 ${
-                    activeOrImminent
-                      ? 'bg-amber-400 text-black'
-                      : 'bg-emerald-950/80 text-[#00C261] border border-[#00C261]/50'
-                  }`}
-                >
-                  <Shield className="w-3.5 h-3.5" />
-                  <span>{activeOrImminent ? '⚠️ HIGH-IMPACT NEWS RADAR ACTIVE' : '🟢 SPREAD CLEAR SKY'}</span>
-                </span>
-                <span className="text-white font-bold">{nextEvent.name} ({nextEvent.currency})</span>
-                <span className="text-slate-400">· Release: {nextEvent.timeEAT}</span>
+          <div className="rounded-xl bg-[#0C1220] border border-slate-800/80 divide-y divide-slate-800/70 text-xs tabular-nums">
+            <div className="px-4 py-3 flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+              <div className="space-y-0.5 min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="font-mono text-[11px] font-semibold text-[#D4AF37]">
+                    {dailyMacroDirective.source === 'gemini-4-hydrogen' || dailyMacroDirective.source === 'gemini-3.8-flash'
+                      ? 'AI Macro'
+                      : 'Session'}
+                  </span>
+                  <strong className="text-slate-100 font-semibold truncate">{dailyMacroDirective.headline}</strong>
+                </div>
+                <p className="text-slate-400 leading-relaxed line-clamp-2 lg:line-clamp-1">
+                  {dailyMacroDirective.hourlyOutlook}
+                </p>
               </div>
-              <div className="text-slate-300 text-[11px] font-sans">
-                {nextEvent.tradingDirective}
+              <div className="flex items-center gap-2 shrink-0 text-[11px] font-mono text-slate-400">
+                <Clock className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
+                <span>{macroContext.eatTimeString}</span>
+                <span aria-hidden="true" className="text-slate-700">·</span>
+                <span className="text-[#00C261]">{macroContext.sessionWindowName}</span>
               </div>
             </div>
 
-            {/* Verified Live EA Signal Proof Scoreboard */}
-            <div className="p-3 rounded-2xl bg-[#090F1E] border border-slate-800 space-y-2.5 text-xs font-mono tabular-nums">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <span className="px-2 py-0.5 rounded bg-cyan-950/80 text-cyan-300 border border-cyan-500/40 text-[10px] font-black">
-                    AUTO-SCORED SIGNAL PROOF
-                  </span>
-                  <span className="text-slate-200 font-bold">
-                    {eaLedgerStats.total === 0
-                      ? 'Waiting for first qualified READY_ENTER bar signal...'
-                      : `${eaLedgerStats.wins}W / ${eaLedgerStats.losses}L · ${eaLedgerStats.winRatePct}% Win Rate · Net ${
-                          eaLedgerStats.netR >= 0 ? `+${eaLedgerStats.netR}` : eaLedgerStats.netR
-                        }R · PF ${eaLedgerStats.profitFactor} · ${eaLedgerStats.open} Open`}
-                  </span>
-                  {eaAutoPilot && (
-                    <span className="px-2 py-0.5 rounded bg-[#00C261]/20 text-[#00C261] border border-[#00C261]/40 text-[10px] font-black">
-                      EA AUTO-PILOT EXECUTING
-                    </span>
-                  )}
-                </div>
-
-                <div className="flex items-center gap-2 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => setShowLedgerDrawer((prev) => !prev)}
-                    className="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-[#D4AF37] border border-slate-700 text-[11px] font-bold flex items-center gap-1 transition"
-                  >
-                    <span>{showLedgerDrawer ? 'Hide Proof Ledger' : `Proof Ledger (${eaLedger.length})`}</span>
-                    {showLedgerDrawer ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-                  </button>
-                  {eaLedger.length > 0 && showLedgerDrawer && (
-                    <button
-                      type="button"
-                      onClick={() => globalLiveStream.clearEaLedger()}
-                      className="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-red-950 text-red-300 border border-red-500/40 text-[10px] font-bold transition"
-                    >
-                      Clear
-                    </button>
-                  )}
-                </div>
+            <div className="px-4 py-2.5 flex flex-wrap items-center justify-between gap-2.5 font-mono text-[11px]">
+              <div className="flex items-center gap-2 flex-wrap min-w-0">
+                <span
+                  className={`font-semibold whitespace-nowrap ${
+                    activeOrImminent ? 'text-amber-300' : 'text-[#00C261]'
+                  }`}
+                >
+                  {activeOrImminent ? 'News Alert' : 'Spreads Clear'}
+                </span>
+                <span className="text-slate-300 truncate">
+                  {nextEvent.name} ({nextEvent.currency}) · {nextEvent.timeEAT}
+                </span>
+                <span aria-hidden="true" className="text-slate-700 hidden sm:inline">·</span>
+                <span className="text-slate-400 hidden sm:inline">
+                  {eaLedgerStats.total === 0
+                    ? 'Signal ledger armed'
+                    : `${eaLedgerStats.wins}W/${eaLedgerStats.losses}L · ${eaLedgerStats.winRatePct}% · ${
+                        eaLedgerStats.netR >= 0 ? `+${eaLedgerStats.netR}` : eaLedgerStats.netR
+                      }R`}
+                </span>
               </div>
 
-              {showLedgerDrawer && (
-                <div className="pt-2 border-t border-slate-800/80 overflow-x-auto">
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setShowLedgerDrawer((prev) => !prev)}
+                  className="text-[#D4AF37] hover:text-white font-medium flex items-center gap-1 transition"
+                >
+                  <span>{showLedgerDrawer ? 'Hide Ledger' : `Ledger (${eaLedger.length})`}</span>
+                  {showLedgerDrawer ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+                </button>
+                {eaLedger.length > 0 && showLedgerDrawer && (
+                  <button
+                    type="button"
+                    onClick={() => globalLiveStream.clearEaLedger()}
+                    className="text-red-400 hover:text-red-300 font-medium transition"
+                  >
+                    Clear
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {showLedgerDrawer && (
+              <div className="px-4 py-3 overflow-x-auto bg-[#090E18]">
                   {eaLedger.length === 0 ? (
                     <p className="text-[11px] text-slate-400 font-sans">
                       No READY_ENTER signals fired in this browser session yet. When all gates align (20/50 EMA trend + H1 anchor + active session + clean Value Zone), signals automatically enter here and score live ticks to TP1/TP2/SL.
@@ -1019,9 +969,8 @@ export const MultiMarketRadarEngine: React.FC<MultiMarketRadarEngineProps> = ({
                       </tbody>
                     </table>
                   )}
-                </div>
-              )}
-            </div>
+              </div>
+            )}
           </div>
         );
       })()}
@@ -2303,152 +2252,120 @@ input double   MaxRiskUsdPerTrade  = ${computed.actualRiskUsd.toFixed(2)};`;
                     handleOpenPairCard(topLeader.pair);
                   }
                 }}
-                className={`p-5 rounded-2xl border cursor-pointer flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4 font-mono tabular-nums transition ${
+                className={`p-4 sm:p-5 rounded-2xl border cursor-pointer flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4 font-mono tabular-nums transition ${
                   isTopBlocked
-                    ? 'bg-gradient-to-r from-slate-950 via-[#0E131F] to-slate-950 border-slate-700'
-                    : 'bg-gradient-to-r from-slate-900 via-[#0E1629] to-slate-900 border-[#D4AF37]'
+                    ? 'bg-[#0C1220] border-slate-800/80 hover:border-slate-700'
+                    : 'bg-[#0D1424] border-[#D4AF37]/35 hover:border-[#D4AF37]/65'
                 }`}
               >
-                <div className="space-y-1.5">
-                  <div className="flex items-center gap-2 flex-wrap text-xs">
-                    <span className="px-3 py-1 rounded-lg bg-[#D4AF37] text-black font-black flex items-center gap-1">
+                <div className="space-y-1.5 min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap text-[11px]">
+                    <span className="text-[#D4AF37] font-semibold flex items-center gap-1">
                       <Award className="w-3.5 h-3.5" />
-                      <span>
-                        #1 TOP ACTIONABLE ·{' '}
-                        {isTopBlocked
-                          ? topComputed.executionReadiness === 'NO_TRADE_CLOSED'
-                            ? 'SESSION CLOSED'
-                            : 'STAND ASIDE'
-                          : topComputed.orderVerdictLabel}
-                      </span>
+                      <span>Top Opportunity</span>
                     </span>
+                    <span aria-hidden="true" className="text-slate-700">·</span>
                     <span
-                      className={`px-2.5 py-1 rounded-lg font-black ${
+                      className={`font-semibold ${
                         topComputed.executionReadiness === 'READY_ENTER'
-                          ? 'bg-[#00C261] text-black'
+                          ? 'text-[#00C261]'
                           : topComputed.executionReadiness === 'WAIT_PULLBACK'
-                          ? 'bg-amber-400 text-black'
-                          : 'bg-red-500/80 text-white'
+                          ? 'text-amber-300'
+                          : 'text-slate-400'
                       }`}
                     >
                       {topComputed.executionReadiness === 'READY_ENTER'
-                        ? `READY: ${topComputed.direction}`
+                        ? `Ready ${topComputed.direction}`
                         : topComputed.executionReadiness === 'WAIT_PULLBACK'
-                        ? `WAIT PULLBACK (${topComputed.direction})`
+                        ? `Wait Pullback (${topComputed.direction})`
                         : topComputed.executionReadiness === 'NO_TRADE_CLOSED'
-                        ? 'CLOSED'
-                        : 'CHOP · STAND ASIDE'}
+                        ? 'Market Closed'
+                        : 'Stand Aside'}
                     </span>
-                    <span className="text-cyan-300 font-bold">
-                      TF: {customTfs[topLeader.pair] || topLeader.recommendedTf} · {topComputed.recommendedStrategy}
+                    <span aria-hidden="true" className="text-slate-700">·</span>
+                    <span className="text-slate-400">
+                      {customTfs[topLeader.pair] || topLeader.recommendedTf} · {topComputed.confidence}%
                     </span>
-                    <span className="text-[#00C261] font-black">{topComputed.confidence}% AI</span>
                   </div>
 
                   <div className="flex items-baseline gap-3 flex-wrap">
-                    <span className="text-2xl sm:text-3xl font-black text-white">{topLeader.pair}</span>
-                    <span className="text-lg font-black text-[#D4AF37]">@ {topLeader.price}</span>
+                    <span className="text-2xl font-bold text-white tracking-tight">{topLeader.pair}</span>
+                    <span className="text-base font-semibold text-[#D4AF37]">{topLeader.price}</span>
                     <span
-                      className={`inline-flex items-center gap-0.5 text-sm font-black ${
+                      className={`inline-flex items-center gap-0.5 text-xs font-semibold ${
                         topPctPos ? 'text-[#00C261]' : 'text-red-400'
                       }`}
                     >
-                      {topPctPos ? <TrendingUp className="w-4 h-4" /> : <TrendingDown className="w-4 h-4" />}
+                      {topPctPos ? <TrendingUp className="w-3.5 h-3.5" /> : <TrendingDown className="w-3.5 h-3.5" />}
                       {topPctPos ? `+${topLeader.change24hPct.toFixed(2)}%` : `${topLeader.change24hPct.toFixed(2)}%`}
                     </span>
-                    <span
-                      className={`px-2.5 py-0.5 rounded-lg text-xs font-black ${
-                        isTopBlocked
-                          ? 'bg-slate-800 text-amber-300 border border-slate-700'
-                          : topComputed.direction === 'BUY'
-                          ? 'bg-[#00C261]/20 text-[#00C261] border border-[#00C261]/40'
-                          : 'bg-red-500/20 text-red-300 border border-red-500/40'
-                      }`}
-                    >
-                      {isTopBlocked
-                        ? topComputed.executionReadiness === 'NO_TRADE_CLOSED'
-                          ? 'WAIT FOR SESSION OPEN'
-                          : 'STAND ASIDE — WAIT CLEAN BOS'
-                        : topComputed.executionReadiness === 'WAIT_PULLBACK'
-                        ? `${topComputed.direction} WATCHLIST @ ${topComputed.advisoryEntryPrice}`
-                        : topComputed.orderType}
-                    </span>
-                    {!isTopBlocked ? (
-                      <span className="text-xs font-black text-emerald-300">
-                        Est. Net: +${topComputed.netProfitUsd.toFixed(2)} (+{topComputed.netProfitKes} KES) · {topComputed.riskReward}
-                      </span>
-                    ) : (
-                      <span className="text-xs font-bold text-slate-400">
-                        Reference Levels Only (No Active Trade)
+                    {!isTopBlocked && (
+                      <span className="text-xs text-slate-400">
+                        Est. <span className="text-[#00C261] font-semibold">+${topComputed.netProfitUsd.toFixed(2)}</span> · {topComputed.riskReward}
                       </span>
                     )}
                   </div>
                 </div>
 
-                <div className="flex items-center gap-3 flex-wrap w-full lg:w-auto justify-between lg:justify-end">
+                <div className="flex items-center gap-4 flex-wrap w-full lg:w-auto justify-between lg:justify-end">
                   {isTopBlocked ? (
-                    <div className="px-4 py-2.5 rounded-2xl bg-slate-950/90 border border-slate-800 text-xs text-slate-300 font-bold max-w-md truncate">
+                    <p className="text-xs text-slate-400 font-sans max-w-sm line-clamp-1">
                       {topComputed.executionReadinessReason}
-                    </div>
+                    </p>
                   ) : (
-                    <div className="grid grid-cols-3 gap-2.5 text-xs bg-slate-950/90 px-4 py-2.5 rounded-2xl border border-slate-800">
+                    <div className="flex items-center gap-5 text-xs">
                       <div>
-                        <span className="text-[10px] text-slate-400 block">
-                          {topComputed.executionReadiness === 'WAIT_PULLBACK' ? 'Limit EP' : 'Entry'}
+                        <span className="text-[10px] text-slate-500 block">
+                          {topComputed.executionReadiness === 'WAIT_PULLBACK' ? 'Limit' : 'Entry'}
                         </span>
-                        <strong className="text-white">
+                        <strong className="text-slate-100 font-semibold">
                           {topComputed.executionReadiness === 'WAIT_PULLBACK'
                             ? topComputed.advisoryEntryPrice
                             : topComputed.entryPrice}
                         </strong>
                       </div>
                       <div>
-                        <span className="text-[10px] text-red-400 block">
-                          {`SL (-$${topComputed.actualRiskUsd.toFixed(2)})`}
-                        </span>
-                        <strong className="text-red-300">
+                        <span className="text-[10px] text-slate-500 block">SL</span>
+                        <strong className="text-red-400 font-semibold">
                           {topLoadedOrder ? topLoadedOrder.stopLoss : topComputed.stopLoss}
                         </strong>
                       </div>
                       <div>
-                        <span className="text-[10px] text-emerald-400 block">
-                          {`TP2 (+$${topComputed.netProfitUsd.toFixed(2)})`}
-                        </span>
-                        <strong className="text-[#00C261]">
+                        <span className="text-[10px] text-slate-500 block">TP2</span>
+                        <strong className="text-[#00C261] font-semibold">
                           {topLoadedOrder ? topLoadedOrder.tp2 : topComputed.tp2}
                         </strong>
                       </div>
                     </div>
                   )}
 
-                  <span className="px-4 py-3 rounded-xl btn-gold text-black font-black text-xs uppercase tracking-wider flex items-center gap-1.5 whitespace-nowrap">
-                    <span>Open Chart &amp; AI Card</span>
-                    <ArrowRight className="w-4 h-4" />
+                  <span className="min-h-[38px] px-4 py-2 rounded-lg btn-gold text-black font-bold text-xs flex items-center gap-1.5 whitespace-nowrap">
+                    <span>Open Chart</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
                   </span>
                 </div>
               </div>
             );
           })()}
 
-          {/* Asset Class Category Selector + Live Search + View Mode Switch */}
-          <div className="flex flex-wrap items-center justify-between gap-2.5 bg-slate-950 p-3 rounded-2xl border border-slate-800 text-xs font-mono">
-            <div className="flex items-center gap-1.5 flex-wrap">
-              <span className="text-slate-400 font-bold mr-1">Asset Class:</span>
+          {/* Asset Class Category + Search + View Switch (Single-Line Responsive Bar) */}
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-2.5 text-xs font-mono">
+            <div className="flex items-center gap-1 overflow-x-auto touch-scroll-x -mx-1 px-1 pb-0.5 md:pb-0">
               {[
-                { id: 'ALL', label: `All Markets (${markets.length})` },
-                { id: 'CRYPTO', label: '24/7 Crypto (BTC & ETH)' },
-                { id: 'FOREX', label: 'Forex Majors & Crosses' },
-                { id: 'INDICES', label: 'Indices (US30 / NAS100 / GER40)' },
-                { id: 'COMMODITIES', label: 'Commodities (Gold & Oil)' }
+                { id: 'ALL', label: `All (${markets.length})` },
+                { id: 'CRYPTO', label: 'Crypto' },
+                { id: 'FOREX', label: 'Forex' },
+                { id: 'INDICES', label: 'Indices' },
+                { id: 'COMMODITIES', label: 'Metals & Oil' }
               ].map((cat) => (
                 <button
                   key={cat.id}
                   type="button"
                   onClick={() => setAssetCategory(cat.id as any)}
-                  className={`px-3 py-1.5 rounded-xl font-bold transition whitespace-nowrap shrink-0 ${
+                  className={`min-h-[36px] px-3 py-1.5 rounded-lg font-medium transition whitespace-nowrap shrink-0 border ${
                     assetCategory === cat.id
-                      ? 'bg-cyan-400 text-black shadow-md font-black'
-                      : 'bg-slate-900 text-slate-300 hover:text-white border border-slate-800'
+                      ? 'bg-[#D4AF37]/15 text-[#F3D36B] border-[#D4AF37]/40'
+                      : 'bg-[#0C1220] text-slate-400 hover:text-white border-slate-800/80'
                   }`}
                 >
                   {cat.label}
@@ -2456,136 +2373,121 @@ input double   MaxRiskUsdPerTrade  = ${computed.actualRiskUsd.toFixed(2)};`;
               ))}
             </div>
 
-            <div className="flex items-center gap-2 flex-wrap">
-              <div className="relative">
-                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+            <div className="flex items-center gap-2">
+              <div className="relative flex-1 md:flex-initial">
+                <Search className="w-3.5 h-3.5 text-slate-500 absolute left-2.5 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Filter pair..."
+                  placeholder="Search pair..."
                   aria-label="Filter markets by pair or strategy"
-                  className="w-36 sm:w-44 pl-8 pr-2.5 py-1.5 rounded-xl bg-slate-900 border border-slate-800 focus:border-[#D4AF37] text-xs text-white placeholder:text-slate-500 outline-none"
+                  className="w-full md:w-44 min-h-[36px] pl-8 pr-2.5 py-1.5 rounded-lg bg-[#0C1220] border border-slate-800/80 focus:border-[#D4AF37]/60 text-xs text-white placeholder:text-slate-500 outline-none"
                 />
               </div>
 
-              <div className="flex items-center gap-1 p-0.5 rounded-xl bg-slate-900 border border-slate-800">
+              <div className="flex items-center p-0.5 rounded-lg bg-[#0C1220] border border-slate-800/80 shrink-0">
                 <button
                   type="button"
                   onClick={() => setRadarViewMode('cards')}
-                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold inline-flex items-center gap-1 transition whitespace-nowrap ${
+                  className={`min-h-[32px] px-2.5 py-1 rounded-md text-[11px] font-medium inline-flex items-center gap-1 transition whitespace-nowrap ${
                     radarViewMode === 'cards'
-                      ? 'bg-[#D4AF37] text-black font-black'
-                      : 'text-slate-400 hover:text-white'
+                      ? 'bg-slate-800 text-white'
+                      : 'text-slate-500 hover:text-slate-200'
                   }`}
                 >
                   <LayoutGrid className="w-3.5 h-3.5" />
-                  <span>Cards</span>
+                  <span className="hidden sm:inline">Cards</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setRadarViewMode('table')}
-                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold inline-flex items-center gap-1 transition whitespace-nowrap ${
+                  className={`min-h-[32px] px-2.5 py-1 rounded-md text-[11px] font-medium inline-flex items-center gap-1 transition whitespace-nowrap ${
                     radarViewMode === 'table'
-                      ? 'bg-[#D4AF37] text-black font-black'
-                      : 'text-slate-400 hover:text-white'
+                      ? 'bg-slate-800 text-white'
+                      : 'text-slate-500 hover:text-slate-200'
                   }`}
                 >
                   <Table2 className="w-3.5 h-3.5" />
-                  <span>Pro Matrix</span>
+                  <span className="hidden sm:inline">Matrix</span>
                 </button>
               </div>
             </div>
           </div>
 
-          {/* CONTEXT-AWARE SESSION LIQUIDITY & WEEKEND SAFETY STRIP */}
+          {/* Calm Session Liquidity Strip */}
           {(() => {
             const fxTiming = evaluatePairKenyaTiming('EUR/USD');
             const fxClosed = fxTiming.windowStatusCode === 'CLOSED_WAIT';
             if (fxClosed) {
               return (
-                <div className="p-4 rounded-2xl bg-[#120D0A] border border-amber-500/50 flex flex-col md:flex-row md:items-center justify-between gap-3 text-xs font-mono">
-                  <div className="flex items-start gap-3">
-                    <div className="p-2 rounded-xl bg-amber-500/20 text-amber-400 border border-amber-500/40 shrink-0 mt-0.5">
-                      <Clock className="w-5 h-5" />
-                    </div>
-                    <div className="space-y-1">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="text-amber-300 font-black text-[10px]">
-                          {fxTiming.isWeekendClosed ? 'WEEKEND MARKET CLOSED' : 'OFF-SESSION FX/METALS PAUSE'}
-                        </span>
-                        <span className="text-slate-600">·</span>
-                        <strong className="text-white text-sm">
-                          {fxTiming.isWeekendClosed
-                            ? `Forex & Metals Closed — Opens in ${fxTiming.countdownFormatted}`
-                            : `${fxTiming.nextWindowName} Opens in ${fxTiming.countdownFormatted}`}
-                        </strong>
-                      </div>
-                      <p className="text-amber-200/90 text-xs font-sans leading-relaxed">
-                        {fxTiming.isWeekendClosed
-                          ? 'Spreads widen 10x–50x during weekend closures. Please wait until Monday opening or trade 24/7 BTC/USD & ETH/USD.'
-                          : 'Oops — EUR/USD & GBP/USD are currently outside prime London/NY liquidity (study levels & wait for opening bell). USD/JPY & Crypto may still offer selective moves.'}
-                      </p>
-                    </div>
+                <div className="px-4 py-3 rounded-xl bg-[#110F0D] border border-amber-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs font-mono">
+                  <div className="flex items-center gap-2.5 text-slate-300 min-w-0">
+                    <Clock className="w-4 h-4 text-amber-400 shrink-0" />
+                    <p className="text-xs font-sans text-slate-200 truncate">
+                      <span className="font-mono text-amber-300 font-semibold mr-2">
+                        {fxTiming.isWeekendClosed ? 'Weekend Closed' : 'Off-Session'}
+                      </span>
+                      {fxTiming.isWeekendClosed
+                        ? `FX & Metals reopen in ${fxTiming.countdownFormatted}. BTC & ETH remain live 24/7.`
+                        : `Next prime window (${fxTiming.nextWindowName}) in ${fxTiming.countdownFormatted}.`}
+                    </p>
                   </div>
                   <button
                     type="button"
                     onClick={() => setAssetCategory('CRYPTO')}
-                    className="px-4 py-2.5 rounded-xl bg-[#00C261] hover:bg-emerald-400 text-black font-black text-xs shrink-0 whitespace-nowrap transition"
+                    className="min-h-[34px] px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[#00C261] font-medium text-xs shrink-0 whitespace-nowrap self-start sm:self-auto transition"
                   >
-                    Filter 24/7 Crypto
+                    View Crypto
                   </button>
                 </div>
               );
             }
-            const sessionAccent =
+            const sessionColor =
               macroContext.sessionWindowName.includes('Tokyo') || macroContext.sessionWindowName.includes('Asian')
-                ? { text: 'text-sky-300', border: 'border-sky-500/45', bg: 'bg-sky-950/25', label: 'ASIAN SESSION LIVE' }
+                ? 'text-sky-300'
                 : macroContext.sessionWindowName.includes('London Open')
-                ? { text: 'text-[#00C261]', border: 'border-[#00C261]/45', bg: 'bg-emerald-950/25', label: 'LONDON SESSION LIVE' }
+                ? 'text-[#00C261]'
                 : macroContext.sessionWindowName.includes('New York')
-                ? { text: 'text-[#F3D36B]', border: 'border-[#D4AF37]/55', bg: 'bg-yellow-950/25', label: 'NEW YORK SESSION LIVE' }
-                : { text: 'text-amber-300', border: 'border-amber-500/45', bg: 'bg-amber-950/25', label: 'LULL / STUDY WINDOW' };
+                ? 'text-[#D4AF37]'
+                : 'text-amber-300';
 
             return (
-              <div className={`px-4 py-2.5 rounded-xl border flex flex-wrap items-center justify-between gap-2 text-xs font-mono ${sessionAccent.bg} ${sessionAccent.border}`}>
-                <div className="flex items-center gap-2 text-slate-300">
-                  <Radio className={`w-3.5 h-3.5 shrink-0 ${sessionAccent.text}`} />
-                  <strong className={sessionAccent.text}>{sessionAccent.label}</strong>
-                  <span className="text-slate-600">·</span>
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-slate-400 px-1">
+                <div className="flex items-center gap-2">
+                  <Radio className={`w-3.5 h-3.5 shrink-0 ${sessionColor}`} />
+                  <span className={`font-semibold ${sessionColor}`}>{macroContext.sessionWindowName}</span>
+                  <span aria-hidden="true" className="text-slate-700">·</span>
                   <span>{fxTiming.windowBadgeShort}</span>
-                  <span className="text-slate-600">·</span>
-                  <span className="text-slate-400">Normal Interbank Spreads Active Across {markets.length} Pairs</span>
                 </div>
-                <span className="text-[11px] text-[#D4AF37] font-bold">
-                  Showing {filteredMarkets.length} of {markets.length} pairs
+                <span>
+                  {filteredMarkets.length} of {markets.length} markets
                 </span>
               </div>
             );
           })()}
 
-          {/* Filter & Ranking Bar */}
-          <div className="flex flex-wrap items-center justify-between gap-3 bg-slate-900/70 p-3.5 rounded-2xl border border-slate-800">
-            <div className="flex items-center gap-1.5 flex-wrap">
-              <span className="text-xs font-mono text-slate-400 font-bold mr-1">Order / Filter:</span>
+          {/* Sleek Scrollable Ranking / Filter Strip */}
+          <div className="flex items-center justify-between gap-2 border-b border-slate-800/70 pb-2">
+            <div className="flex items-center gap-1 overflow-x-auto touch-scroll-x -mx-1 px-1">
               {([
-                { id: 'ALL', label: `Top % → Least (#1–#${filteredMarkets.length})` },
-                { id: 'PRECISION', label: 'Precision Rank (Lowest DD)' },
-                { id: 'READY', label: 'Ready Now' },
-                { id: 'GRADE_A', label: 'Grade A+ Edge' },
-                { id: 'PCT_MOVERS', label: 'Largest |%| Swing' },
-                { id: 'BUY', label: 'Bullish (BUY)' },
-                { id: 'SELL', label: 'Bearish (SELL)' },
-                { id: 'FLIPPED', label: 'Direction Shifts' }
+                { id: 'ALL', label: 'Top %' },
+                { id: 'PRECISION', label: 'Precision' },
+                { id: 'READY', label: 'Ready' },
+                { id: 'GRADE_A', label: 'Grade A+' },
+                { id: 'PCT_MOVERS', label: 'Movers' },
+                { id: 'BUY', label: 'Buy' },
+                { id: 'SELL', label: 'Sell' },
+                { id: 'FLIPPED', label: 'Shifts' }
               ] as const).map((mode) => (
                 <button
                   key={mode.id}
                   type="button"
                   onClick={() => setFilterBias(mode.id)}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-mono font-bold transition whitespace-nowrap shrink-0 ${
+                  className={`min-h-[34px] px-2.5 py-1 rounded-md text-xs font-mono transition whitespace-nowrap shrink-0 ${
                     filterBias === mode.id
-                      ? 'bg-[#D4AF37] text-black shadow-md'
-                      : 'bg-slate-950 text-slate-400 hover:text-white border border-slate-800'
+                      ? 'text-[#F3D36B] bg-[#D4AF37]/12 font-semibold'
+                      : 'text-slate-400 hover:text-slate-100'
                   }`}
                 >
                   {mode.label}
@@ -2596,10 +2498,10 @@ input double   MaxRiskUsdPerTrade  = ${computed.actualRiskUsd.toFixed(2)};`;
             <button
               type="button"
               onClick={() => globalLiveStream.requestOpenScannerView('trade_log')}
-              className="px-3 py-1.5 rounded-xl bg-slate-950 hover:bg-slate-800 text-cyan-300 border border-cyan-500/40 text-xs font-mono font-bold inline-flex items-center gap-1.5 transition whitespace-nowrap shrink-0"
+              className="hidden sm:inline-flex items-center gap-1.5 text-xs font-mono text-slate-400 hover:text-[#D4AF37] whitespace-nowrap shrink-0 transition"
             >
               <ClipboardList className="w-3.5 h-3.5" />
-              <span>Trade Log &amp; Broker Orders</span>
+              <span>Trade Log</span>
             </button>
           </div>
 
@@ -2891,54 +2793,54 @@ input double   MaxRiskUsdPerTrade  = ${computed.actualRiskUsd.toFixed(2)};`;
                       handleOpenPairCard(m.pair);
                     }
                   }}
-                  className={`rounded-2xl p-4 border transition-all cursor-pointer flex flex-col justify-between space-y-2.5 font-mono tabular-nums hover:-translate-y-0.5 ${
+                  className={`rounded-2xl p-4 sm:p-5 border transition-colors cursor-pointer flex flex-col justify-between space-y-3 font-mono tabular-nums ${
                     kenyaTiming.windowStatusCode === 'CLOSED_WAIT'
-                      ? 'bg-[#060912] opacity-85 border-slate-800/80 hover:border-slate-600'
+                      ? 'bg-[#0A0F1A] opacity-80 border-slate-800/70 hover:border-slate-700'
                       : loadedOrder
-                      ? 'bg-[#081713] border-[#00C261] shadow-[0_0_20px_rgba(0,194,97,0.16)]'
+                      ? 'bg-[#0B1716] border-[#00C261]/55'
                       : computed.executionReadiness === 'READY_ENTER'
-                      ? 'bg-[#0A141A] border-[#00C261]/70 shadow-[0_0_16px_rgba(0,194,97,0.12)]'
+                      ? 'bg-[#0C1520] border-[#00C261]/40 hover:border-[#00C261]/70'
                       : computed.executionReadiness === 'WAIT_PULLBACK'
-                      ? 'bg-[#0D111C] border-amber-500/45 hover:border-[#D4AF37]'
-                      : 'bg-[#080C16] border-slate-800/80 hover:border-slate-600'
+                      ? 'bg-[#0C1220] border-slate-800/90 hover:border-[#D4AF37]/50'
+                      : 'bg-[#0A0F1A] border-slate-800/70 hover:border-slate-700'
                   }`}
                 >
                   <div className="space-y-2">
                     {/* Rank + Readiness Verdict */}
-                    <div className="flex items-center justify-between gap-1 text-[10px]">
+                    <div className="flex items-center justify-between gap-2 text-[11px]">
                       <div className="flex items-center gap-1.5 min-w-0">
-                        <span className="text-[#D4AF37] font-black truncate">
-                          #{rank} · {activeTf} · {computed.institutionalTelemetry ? `${computed.institutionalTelemetry.estimatedWinProbPct}% WinP` : `${computed.confidence}% AI`}
+                        <span className="text-slate-400 font-medium truncate">
+                          #{rank} · {activeTf} · {computed.institutionalTelemetry ? `${computed.institutionalTelemetry.estimatedWinProbPct}%` : `${computed.confidence}%`}
                         </span>
                         {computed.liveBacktest &&
                           computed.liveBacktest.sampleTrades >= 3 &&
                           computed.liveBacktest.netExpectancyR < 0 && (
                             <span
-                              className="px-1 py-0.5 rounded text-[9px] font-black bg-amber-500/15 text-amber-300 border border-amber-500/40 shrink-0"
+                              className="text-[10px] font-semibold text-amber-300 shrink-0"
                               title={`Recent live ${activeTf} window (${computed.liveBacktest.sampleTrades} closed) averaged ${computed.liveBacktest.netExpectancyR.toFixed(2)}R`}
                             >
-                              CAUTION
+                              · Caution
                             </span>
                           )}
                       </div>
                       <span
-                        className={`px-2 py-0.5 rounded font-black ${
+                        className={`font-semibold whitespace-nowrap shrink-0 ${
                           computed.executionReadiness === 'READY_ENTER'
                             ? isBuy
-                              ? 'bg-[#00C261] text-black'
-                              : 'bg-red-600 text-white'
+                              ? 'text-[#00C261]'
+                              : 'text-red-400'
                             : computed.executionReadiness === 'WAIT_PULLBACK'
-                            ? 'bg-amber-400 text-black'
-                            : 'bg-slate-800 text-slate-300 border border-slate-700'
+                            ? 'text-amber-300'
+                            : 'text-slate-500'
                         }`}
                       >
                         {computed.executionReadiness === 'NO_TRADE_CLOSED'
-                          ? 'CLOSED'
+                          ? 'Closed'
                           : computed.executionReadiness === 'READY_ENTER'
-                          ? `READY ${computed.direction}`
+                          ? `Ready ${computed.direction}`
                           : computed.executionReadiness === 'WAIT_PULLBACK'
-                          ? `WATCH ${computed.direction}`
-                          : 'STAND ASIDE'}
+                          ? `Watch ${computed.direction}`
+                          : 'Stand Aside'}
                       </span>
                     </div>
 

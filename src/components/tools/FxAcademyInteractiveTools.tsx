@@ -70,7 +70,7 @@ export const FxAcademyInteractiveTools: React.FC = () => {
       id: 'shooting-star',
       name: 'The Shooting Star / Exhaustion Wick',
       type: 'Bearish Reversal',
-      description: 'Small body at the bottom with a tall upper wick. This is the hallmark of the Gilgil Tower Top! Buyers sprinted upward, but hit an institutional sell wall and collapsed before candle close.',
+      description: 'Small body at the bottom with a tall upper wick. This is the hallmark of the Tower Top! Buyers sprinted upward, but hit an institutional sell wall and collapsed before candle close.',
       candles: [
         { id: 1, open: 1.3500, high: 1.3545, low: 1.3495, close: 1.3540, label: 'Rally' },
         { id: 2, open: 1.3540, high: 1.3585, low: 1.3535, close: 1.3538, label: 'Shooting Star', annotation: 'Sell Signal', annotationType: 'warning' as const },
@@ -325,7 +325,7 @@ export const FxAcademyInteractiveTools: React.FC = () => {
                     <h4 className="text-base font-bold text-[#D4AF37]">The Upper Wick: Selling Pressure & Rejection</h4>
                     <p className="text-xs text-slate-300 leading-relaxed">
                       The upper wick shows how high buyers managed to push price during this candle timeframe before sellers intervened.
-                      A long upper wick indicates strong seller rejection at resistance. This is how the Gilgil Tower Top traps retail buyers!
+                      A long upper wick indicates strong seller rejection at resistance. This is how the Tower Top traps retail buyers!
                     </p>
                     <div className="p-2.5 rounded-xl bg-red-950/40 border border-red-800/40 text-xs text-red-200">
                       <strong>Pro Rule:</strong> If upper wick is more than 2x the body, buyers are exhausted. Do NOT buy!
@@ -470,7 +470,7 @@ export const FxAcademyInteractiveTools: React.FC = () => {
 
             <div className="p-4 rounded-2xl bg-slate-950 border border-slate-800 space-y-1 text-xs">
               <strong className="text-white font-mono block text-cyan-400">
-                3. The Gilgil $2 Golden Rule:
+                3. The $2 Golden Rule:
               </strong>
               <p className="text-slate-400">
                 Never risk more than $2 per setup. When you catch a Higher Low in an uptrend, your $2 can return $6 to $10 in clean profit!

@@ -18,7 +18,7 @@ export const DisclaimerBanner: React.FC<DisclaimerBannerProps> = ({ onLearnMore 
             <ShieldAlert className="w-3.5 h-3.5" />
           </div>
           <p className="truncate">
-            <strong className="text-amber-300 font-semibold">Educational Project from Gilgil, Kenya:</strong>{' '}
+            <strong className="text-amber-300 font-semibold">Educational Project from Global Desk:</strong>{' '}
             Unregistered & not licensed by CMA. Forex carries high risk; 70–80% of retail accounts lose capital. FXPesa is CMA-licensed; HFM & FBS are offshore.
           </p>
         </div>

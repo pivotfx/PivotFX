@@ -126,12 +126,12 @@ export const MasterclassPage: React.FC<MasterclassPageProps> = ({ onNavigate, on
   });
 
   const beltBadges = [
-    { id: 'white', label: 'Beginner (White)', subtitle: 'Basics & $2 Rule', color: 'border-slate-300 text-white bg-slate-800' },
-    { id: 'blue', label: 'Intermediate (Blue)', subtitle: 'EMA & 1.35100 Lore', color: 'border-blue-500 text-blue-400 bg-blue-950/40' },
-    { id: 'purple', label: 'Advanced (Purple)', subtitle: 'Multi-Timeframe & Spreads', color: 'border-purple-500 text-purple-400 bg-purple-950/40' },
-    { id: 'black', label: 'Pro / Institutional (Black)', subtitle: 'Mechanical Edge & Ethics', color: 'border-emerald-500 text-[#00C261] bg-emerald-950/40' },
-    { id: 'master', label: 'Strategy Vault (Master)', subtitle: '5 Battle Strategies', color: 'border-amber-500 text-amber-400 bg-amber-950/40' },
-    { id: 'ict', label: 'ICT Institutional (Gold)', subtitle: 'FVG, Order Blocks & Silver Bullet', color: 'border-[#D4AF37] text-[#D4AF37] bg-amber-950/40' },
+    { id: 'white', label: 'Beginner', subtitle: 'Basics & $2 Rule', color: 'border-slate-300 text-white bg-slate-800' },
+    { id: 'blue', label: 'Intermediate', subtitle: 'EMA & 1.35100 Lore', color: 'border-blue-500 text-blue-400 bg-blue-950/40' },
+    { id: 'purple', label: 'Advanced', subtitle: 'Multi-Timeframe & Spreads', color: 'border-purple-500 text-purple-400 bg-purple-950/40' },
+    { id: 'black', label: 'Pro / Institutional', subtitle: 'Mechanical Edge & Ethics', color: 'border-emerald-500 text-[#00C261] bg-emerald-950/40' },
+    { id: 'master', label: 'Strategy Vault', subtitle: '5 Battle Strategies', color: 'border-amber-500 text-amber-400 bg-amber-950/40' },
+    { id: 'ict', label: 'ICT Institutional', subtitle: 'FVG, Order Blocks & Silver Bullet', color: 'border-[#D4AF37] text-[#D4AF37] bg-amber-950/40' },
   ];
 
   // Active classroom lesson object if inside a classroom
@@ -501,8 +501,8 @@ export const MasterclassPage: React.FC<MasterclassPageProps> = ({ onNavigate, on
                       <svg className="w-full h-full max-w-lg" viewBox="0 0 300 120">
                         <path d="M 20 80 Q 150 40 280 20" stroke="#38BDF8" strokeWidth="3" fill="none" />
                         <path d="M 20 100 Q 150 70 280 50" stroke="#F59E0B" strokeWidth="2.5" fill="none" />
-                        <text x="210" y="25" fill="#38BDF8" fontSize="11" fontFamily="monospace" fontWeight="bold">EMA 20 (Cyan)</text>
-                        <text x="210" y="60" fill="#F59E0B" fontSize="11" fontFamily="monospace" fontWeight="bold">EMA 50 (Orange)</text>
+                        <text x="210" y="25" fill="#38BDF8" fontSize="11" fontFamily="monospace" fontWeight="bold">EMA 20</text>
+                        <text x="210" y="60" fill="#F59E0B" fontSize="11" fontFamily="monospace" fontWeight="bold">EMA 50</text>
                       </svg>
                     )}
                     {activeClass.chartIllustrationType === 'sessions_eat' && (
@@ -1076,7 +1076,7 @@ export const MasterclassPage: React.FC<MasterclassPageProps> = ({ onNavigate, on
 
             <div className="text-center space-y-2">
               <span className="text-xs font-mono text-amber-400 uppercase tracking-widest font-bold">
-                PivotFX Lab • Gilgil, Kenya
+                PivotFX Lab • Global Desk
               </span>
               <h2 className="text-2xl sm:text-3xl font-black text-white uppercase tracking-wider">
                 Certificate of Technical Competency
@@ -1099,13 +1099,13 @@ export const MasterclassPage: React.FC<MasterclassPageProps> = ({ onNavigate, on
               </div>
 
               <p className="text-xs text-slate-300 max-w-md mx-auto leading-relaxed">
-                has successfully completed all five masterclass belts, proved disciplined risk management under the Gilgil $2 rule, and demonstrated chart proficiency on MT4/MT5.
+                has successfully completed all five masterclass belts, proved disciplined risk management under the $2 rule, and demonstrated chart proficiency on MT4/MT5.
               </p>
 
               <div className="flex items-center justify-between text-xs font-mono text-slate-400 border-t border-slate-800 pt-4">
                 <div className="text-left">
                   <span className="block text-[10px] text-slate-500">ISSUED IN</span>
-                  <span className="text-white">Gilgil, Nakuru County, KE</span>
+                  <span className="text-white">Global Desk</span>
                 </div>
                 <div className="w-12 h-12 rounded-full border border-amber-500/50 flex items-center justify-center bg-amber-500/10 text-amber-400 font-bold text-[10px]">
                   SEAL

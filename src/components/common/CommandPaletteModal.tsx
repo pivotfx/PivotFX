@@ -135,7 +135,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
         id: 'tool-advisor',
         group: 'Execution Tools',
         title: 'Institutional AI Market Advisor Chat',
-        subtitle: 'Ask about live pair setups, Gilgil $2 shield, session timing, or NFP protocol',
+        subtitle: 'Ask about live pair setups, $2 shield, session timing, or NFP protocol',
         searchKeywords: 'advisor ai chat assistant question confluence setups',
         icon: <Bot className="w-4 h-4 text-[#D4AF37]" />,
         onExecute: () => {

@@ -108,14 +108,14 @@ export const StartHerePage: React.FC<StartHerePageProps> = ({ onNavigate, onAwar
             <AlertTriangle className="w-4 h-4" />
           </div>
           <p>
-            <strong className="text-white">Unregistered Educational Project (Gilgil, Kenya):</strong> For self-study and technical learning only. Not licensed by CMA Kenya. Over 70% of retail forex traders lose money. Never risk money you cannot afford to lose.
+            <strong className="text-white">Unregistered Educational Project (Global Desk):</strong> For self-study and technical learning only. Not licensed by CMA Kenya. Over 70% of retail forex traders lose money. Never risk money you cannot afford to lose.
           </p>
         </div>
         <button
           onClick={() => onNavigate('trust-legal')}
           className="text-amber-300 font-bold underline whitespace-nowrap hover:text-white transition"
         >
-          Read Gilgil Notice
+          Read Notice
         </button>
       </div>
 
@@ -135,7 +135,7 @@ export const StartHerePage: React.FC<StartHerePageProps> = ({ onNavigate, onAwar
           </h1>
 
           <p className="text-sm sm:text-lg text-slate-300 max-w-2xl leading-relaxed">
-            Stop losing money to fake Telegram signal VIP clubs. Learn how the global currency market actually functions, test with <strong>CMA-licensed FXPesa</strong> demo accounts, and use our free <strong>Gilgil $2 survival rule</strong>.
+            Stop losing money to fake Telegram signal VIP clubs. Learn how the global currency market actually functions, test with <strong>CMA-licensed FXPesa</strong> demo accounts, and use our free <strong>$2 survival rule</strong>.
           </p>
 
           {/* Interactive Persona Dropdown Selector */}
@@ -483,7 +483,7 @@ export const StartHerePage: React.FC<StartHerePageProps> = ({ onNavigate, onAwar
                 <div className="p-6 rounded-2xl bg-[#0B0F17] border border-slate-800 space-y-4">
                   <div className="flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
                     <span className="font-mono text-slate-300">
-                      Live Chart Feed: <strong className="text-white">GBP/USD M15 (The Gilgil Setup)</strong>
+                      Live Chart Feed: <strong className="text-white">GBP/USD M15 (Liquidity Sweep Setup)</strong>
                     </span>
                     <span className="px-2 py-0.5 rounded bg-emerald-500/20 text-[#00C261] font-mono font-bold">
                       Testing 1.35100 Pattern
@@ -493,8 +493,8 @@ export const StartHerePage: React.FC<StartHerePageProps> = ({ onNavigate, onAwar
                   {/* Visual SVG Mini Candlestick Simulation */}
                   <div className="h-44 w-full bg-[#070A10] rounded-xl p-3 relative flex items-center justify-center overflow-hidden border border-slate-800/80">
                     <div className="absolute top-3 left-4 text-[10px] font-mono text-slate-400 space-y-0.5">
-                      <div>EMA 20: 1.35180 (Cyan)</div>
-                      <div>EMA 50: 1.35320 (Orange)</div>
+                      <div className="text-sky-400">EMA 20: 1.35180</div>
+                      <div className="text-amber-400">EMA 50: 1.35320</div>
                       <div>RSI (14): 46.2</div>
                     </div>
 
@@ -759,10 +759,10 @@ export const StartHerePage: React.FC<StartHerePageProps> = ({ onNavigate, onAwar
                   <span className="text-[10px] font-mono text-slate-400">Trust & Safety</span>
                 </div>
                 <h4 className="text-base font-bold text-white group-hover:text-red-400 transition">
-                  Trust, Gilgil & Legal
+                  Trust, Risk & Legal
                 </h4>
                 <p className="text-xs text-slate-400 leading-relaxed">
-                  The real Gilgil story of the 1.35450 trap to 1.35100 win, verified demo proof, CMA notice, and FAQs.
+                  The real story of the 1.35450 trap to 1.35100 win, verified demo proof, CMA notice, and FAQs.
                 </p>
               </div>
               <span className="text-xs font-bold text-red-400 flex items-center gap-1 group-hover:translate-x-1 transition-transform">

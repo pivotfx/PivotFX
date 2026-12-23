@@ -296,7 +296,7 @@ export const MacroTradeSafetyTools: React.FC<MacroTradeSafetyToolsProps> = ({
             </div>
             <span aria-hidden="true" className="text-slate-600">·</span>
             <div className="text-xs">
-              <span className="text-slate-400">Gilgil Cap: </span>
+              <span className="text-slate-400">Risk Cap: </span>
               <strong className="text-[#D4AF37]">0.01 Lot · Max $2.00 / 260 KES</strong>
             </div>
           </div>

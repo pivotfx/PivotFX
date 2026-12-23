@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { CurrencyPair, PageTab } from '../types';
 import { PILLARS_MASTERCLASS_DATA } from '../data/pillarsMasterclassData';
 import {
@@ -9,6 +9,14 @@ import {
   getBrokerSpreadForPair,
 } from '../utils/liveMarketEngine';
 import { EatSessionPlaybookMatrix } from '../components/common/EatSessionPlaybookMatrix';
+import { DailyNewsAlertBanner } from '../components/common/DailyNewsAlertBanner';
+import { LiveNewsAlertDeck } from '../components/common/LiveNewsAlertDeck';
+import { StrategyAccuracyDesk } from '../components/common/StrategyAccuracyDesk';
+import {
+  formatDateInUserTz,
+  formatTimeInUserTz,
+  subscribeTimezoneChange,
+} from '../utils/timezonePreference';
 import heroDeskImg from '../assets/images/hero_desk_telemetry_1793873187661.jpg';
 import {
   GraduationCap,
@@ -23,7 +31,8 @@ import {
   Globe,
   Camera,
   Shield,
-  Layers
+  Layers,
+  Newspaper
 } from 'lucide-react';
 
 interface LandingPageProps {
@@ -31,30 +40,56 @@ interface LandingPageProps {
   onOpenPairWorkspace?: (pair: CurrencyPair) => void;
 }
 
+const LiveEatHeroBadge: React.FC<{ pctMap: Partial<Record<CurrencyPair, number>> }> = React.memo(
+  ({ pctMap }) => {
+    const [nowMs, setNowMs] = useState<number>(() => Date.now());
+    useEffect(() => {
+      const unsubTz = subscribeTimezoneChange(() => setNowMs(Date.now()));
+      const id = window.setInterval(() => {
+        if (!document.hidden) setNowMs(Date.now());
+      }, 1000);
+      return () => {
+        unsubTz();
+        window.clearInterval(id);
+      };
+    }, []);
+    const macroContext = getCurrentMacroContext(pctMap);
+    return (
+      <div className="flex items-center gap-x-2 gap-y-1 text-[11px] sm:text-xs font-mono text-slate-400 flex-wrap tabular-nums">
+        <span className="inline-block w-1.5 h-1.5 rounded-full bg-[#00C261]" />
+        <span className="text-slate-200 font-medium">PivotFx Academy</span>
+        <span aria-hidden="true" className="text-slate-700">·</span>
+        <span>
+          {formatDateInUserTz(nowMs)} · {formatTimeInUserTz(nowMs, true)}
+        </span>
+        <span aria-hidden="true" className="text-slate-700 hidden sm:inline">·</span>
+        <span className="text-[#00C261] font-medium">{macroContext.sessionWindowName}</span>
+      </div>
+    );
+  }
+);
+
 export const LandingPage: React.FC<LandingPageProps> = ({
   onSelectPillar,
   onOpenPairWorkspace,
 }) => {
-  const [macroTick, setMacroTick] = useState<number>(() => Date.now());
   const [heroImgFailed, setHeroImgFailed] = useState<boolean>(false);
   const [liveMarkets, setLiveMarkets] = useState(() => globalLiveStream.getState().markets);
 
   useEffect(() => {
-    const id = window.setInterval(() => setMacroTick(Date.now()), 1000);
     const unsub = globalLiveStream.subscribe((next) => setLiveMarkets(next.markets));
     return () => {
-      window.clearInterval(id);
       unsub();
     };
   }, []);
 
-  // Recompute live Nairobi EAT Day & Time every second alongside live macro pctMap
-  void macroTick;
-  const pctMap: Partial<Record<CurrencyPair, number>> = {};
-  liveMarkets.forEach((m) => {
-    pctMap[m.pair] = m.change24hPct;
-  });
-  const macroContext = getCurrentMacroContext(pctMap);
+  const pctMap = useMemo(() => {
+    const map: Partial<Record<CurrencyPair, number>> = {};
+    liveMarkets.forEach((m) => {
+      map[m.pair] = m.change24hPct;
+    });
+    return map;
+  }, [liveMarkets]);
 
   const liveH1StatsByPair = useMemo(() => {
     const map: Partial<Record<CurrencyPair, { sampleTrades: number; netExpectancyR: number; isCaution: boolean }>> = {};
@@ -77,23 +112,27 @@ export const LandingPage: React.FC<LandingPageProps> = ({
     return map;
   }, [liveMarkets]);
 
-  const spotlightMarkets = [...liveMarkets]
-    .sort((a, b) => {
-      const readinessRank = (gate?: string) => {
-        if (gate === 'READY_ENTER') return 4;
-        if (gate === 'WAIT_PULLBACK') return 3;
-        if (gate === 'NO_TRADE_CHOP') return 1;
-        if (gate === 'NO_TRADE_CLOSED') return 0;
-        return 2;
-      };
-      const rDiff = readinessRank(b.executionReadiness) - readinessRank(a.executionReadiness);
-      if (rDiff !== 0) return rDiff;
-      const aCaution = liveH1StatsByPair[a.pair]?.isCaution ? 1 : 0;
-      const bCaution = liveH1StatsByPair[b.pair]?.isCaution ? 1 : 0;
-      if (aCaution !== bCaution) return aCaution - bCaution;
-      return (b.confidence || 0) - (a.confidence || 0);
-    })
-    .slice(0, 3);
+  const spotlightMarkets = useMemo(
+    () =>
+      [...liveMarkets]
+        .sort((a, b) => {
+          const readinessRank = (gate?: string) => {
+            if (gate === 'READY_ENTER') return 4;
+            if (gate === 'WAIT_PULLBACK') return 3;
+            if (gate === 'NO_TRADE_CHOP') return 1;
+            if (gate === 'NO_TRADE_CLOSED') return 0;
+            return 2;
+          };
+          const rDiff = readinessRank(b.executionReadiness) - readinessRank(a.executionReadiness);
+          if (rDiff !== 0) return rDiff;
+          const aCaution = liveH1StatsByPair[a.pair]?.isCaution ? 1 : 0;
+          const bCaution = liveH1StatsByPair[b.pair]?.isCaution ? 1 : 0;
+          if (aCaution !== bCaution) return aCaution - bCaution;
+          return (b.confidence || 0) - (a.confidence || 0);
+        })
+        .slice(0, 3),
+    [liveMarkets, liveH1StatsByPair]
+  );
 
   const getPillarIcon = (number: string) => {
     switch (number) {
@@ -113,26 +152,35 @@ export const LandingPage: React.FC<LandingPageProps> = ({
         return <Activity className="w-6 h-6 text-[#D4AF37]" />;
       case '08':
         return <Award className="w-6 h-6 text-[#D4AF37]" />;
+      case '10':
+        return <Newspaper className="w-6 h-6 text-[#D4AF37]" />;
       default:
         return <Globe className="w-6 h-6 text-[#D4AF37]" />;
     }
   };
 
-  const handleOpenMarketRadar = () => {
+  const handleOpenMarketRadar = useCallback(() => {
     onSelectPillar('/ai-scanner');
-  };
+  }, [onSelectPillar]);
 
-  const handleOpenCameraScanner = () => {
+  const handleOpenNewsPillar = useCallback(() => {
+    onSelectPillar('/news-radar');
+  }, [onSelectPillar]);
+
+  const handleOpenCameraScanner = useCallback(() => {
     globalLiveStream.requestOpenScannerView('camera');
-  };
+  }, []);
 
-  const handleInspectPair = (pair: CurrencyPair) => {
-    if (onOpenPairWorkspace) {
-      onOpenPairWorkspace(pair);
-    } else {
-      globalLiveStream.requestOpenScannerView('favorable_chart', pair);
-    }
-  };
+  const handleInspectPair = useCallback(
+    (pair: CurrencyPair) => {
+      if (onOpenPairWorkspace) {
+        onOpenPairWorkspace(pair);
+      } else {
+        globalLiveStream.requestOpenScannerView('favorable_chart', pair);
+      }
+    },
+    [onOpenPairWorkspace]
+  );
 
   const pillar04 = PILLARS_MASTERCLASS_DATA.find((p) => p.number === '04');
   const pillar02 = PILLARS_MASTERCLASS_DATA.find((p) => p.number === '02');
@@ -141,33 +189,27 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   const remainingPillars = PILLARS_MASTERCLASS_DATA.filter((p) => !coreSet.has(p.number));
 
   return (
-    <div className="space-y-10 sm:space-y-12 pb-12 sm:pb-16">
+    <div className="space-y-6 sm:space-y-10 pb-12 sm:pb-16">
+      {/* 0. DAILY NEWS ALERT BANNER (auto-collapses at 1hr, exits Landing Page at 2hrs) */}
+      <DailyNewsAlertBanner
+        onOpenNewsPillar={handleOpenNewsPillar}
+        onOpenPair={handleInspectPair}
+      />
+
       {/* 1. ARCHITECTURAL HERO SECTION */}
-      <section className="rounded-2xl sm:rounded-3xl bg-[#0B101E] border border-slate-800 overflow-hidden shadow-2xl">
+      <section className="rounded-2xl sm:rounded-3xl bg-[#0C1220] border border-slate-800/80 overflow-hidden">
         <div className="grid grid-cols-1 lg:grid-cols-12 items-stretch">
           {/* Left Narrative & Primary Workstation Entry */}
-          <div className="lg:col-span-7 p-5 sm:p-9 lg:p-12 flex flex-col justify-between space-y-6 sm:space-y-8">
-            <div className="space-y-3.5 sm:space-y-4">
-              <div className="flex items-center gap-x-2 gap-y-1 text-[11px] sm:text-xs font-mono text-[#D4AF37] flex-wrap tabular-nums">
-                <span className="font-bold">PivotFx Prop Firm &amp; Forex Academy</span>
-                <span aria-hidden="true" className="text-slate-600">·</span>
-                <span className="text-slate-300">
-                  {macroContext.eatDayString} · {macroContext.eatTimeString}
-                </span>
-                <span aria-hidden="true" className="text-slate-600 hidden sm:inline">·</span>
-                <span className="text-[#00C261] font-semibold">{macroContext.sessionWindowName}</span>
-              </div>
+          <div className="lg:col-span-7 p-6 sm:p-9 lg:p-12 flex flex-col justify-between space-y-6 sm:space-y-8">
+            <div className="space-y-4">
+              <LiveEatHeroBadge pctMap={pctMap} />
 
-              <h1 className="text-3xl sm:text-5xl lg:text-6xl font-black text-white tracking-tight leading-[1.06] text-balance">
+              <h1 className="text-3xl sm:text-5xl lg:text-6xl font-bold text-white tracking-tight leading-[1.06] text-balance">
                 Zero to <span className="text-gold-gradient">Funded Trader</span>
               </h1>
 
-              <p className="text-sm sm:text-base text-slate-300 max-w-xl leading-relaxed">
-                Nine independent institutional workstations engineered for disciplined funded-account execution. Know exact Nairobi EAT market openings and session quality before scanning live setups inside Pillar 04.
-              </p>
-
-              <p className="text-[11px] font-mono text-slate-400 leading-relaxed">
-                Live feeds: Binance Spot (Crypto) · Swissquote + Yahoo OHLC (FX &amp; Gold) · TradingView charts embedded
+              <p className="text-sm sm:text-base text-slate-400 max-w-xl leading-relaxed">
+                Ten institutional workstations engineered for disciplined execution. Live Nairobi EAT session timing, day-by-day news calendar with Buy/Sell notes, multi-asset setups, and embedded TradingView charts.
               </p>
             </div>
 
@@ -176,19 +218,19 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 <button
                   type="button"
                   onClick={handleOpenMarketRadar}
-                  className="min-h-[48px] px-5 sm:px-6 py-3.5 rounded-xl btn-gold text-black font-black text-xs uppercase tracking-wider flex items-center justify-center gap-2 transition active:scale-95 whitespace-nowrap shrink-0 shadow-[0_0_24px_rgba(212,175,55,0.28)]"
+                  className="min-h-[46px] px-5 sm:px-6 py-3 rounded-xl btn-gold text-black font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2 transition active:scale-95 whitespace-nowrap shrink-0"
                 >
-                  <span>Open Pillar 04: AI Market Radar</span>
+                  <span>Open AI Market Radar</span>
                   <ArrowRight className="w-4 h-4" />
                 </button>
 
                 <button
                   type="button"
                   onClick={handleOpenCameraScanner}
-                  className="min-h-[48px] px-5 py-3.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-100 font-bold text-xs border border-slate-700 hover:border-[#D4AF37] transition flex items-center justify-center gap-2 whitespace-nowrap shrink-0"
+                  className="min-h-[46px] px-5 py-3 rounded-xl bg-slate-900/80 hover:bg-slate-800 text-slate-200 font-medium text-xs border border-slate-800 hover:border-slate-600 transition flex items-center justify-center gap-2 whitespace-nowrap shrink-0"
                 >
                   <Camera className="w-4 h-4 text-[#D4AF37]" />
-                  <span>Camera Chart Scanner</span>
+                  <span>Camera Scanner</span>
                 </button>
               </div>
 
@@ -196,11 +238,11 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               <div className="grid grid-cols-3 gap-2.5 sm:gap-4 pt-4 sm:pt-5 border-t border-slate-800/80 text-[11px] sm:text-xs font-mono tabular-nums">
                 <div>
                   <span className="text-slate-400 block">Architecture</span>
-                  <strong className="text-xs sm:text-base text-white font-black">9 Workstations</strong>
+                  <strong className="text-xs sm:text-base text-white font-black">10 Workstations</strong>
                 </div>
                 <div>
                   <span className="text-slate-400 block">Market Scope</span>
-                  <strong className="text-xs sm:text-base text-[#D4AF37] font-black">15 Assets in P4</strong>
+                  <strong className="text-xs sm:text-base text-[#D4AF37] font-black">15 Live Assets</strong>
                 </div>
                 <div>
                   <span className="text-slate-400 block">Risk Standard</span>
@@ -211,15 +253,15 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           </div>
 
           {/* Right Visual Panel */}
-          <div className="lg:col-span-5 relative min-h-[240px] sm:min-h-[280px] lg:min-h-full bg-[#080C15] border-t lg:border-t-0 lg:border-l border-slate-800 overflow-hidden flex items-center justify-center">
-            <div className="absolute top-3.5 left-3.5 max-w-[calc(100%-1.75rem)] z-20 flex items-center gap-2 px-3 py-2 rounded-xl bg-slate-950/90 backdrop-blur-md border border-[#D4AF37]/70">
-              <ShieldCheck className="w-4 h-4 text-[#00C261] shrink-0" />
+          <div className="lg:col-span-5 relative min-h-[220px] sm:min-h-[260px] lg:min-h-full bg-[#070A11] border-t lg:border-t-0 lg:border-l border-slate-800/80 overflow-hidden flex items-center justify-center">
+            <div className="absolute top-3.5 left-3.5 max-w-[calc(100%-1.75rem)] z-20 flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#070A11]/85 backdrop-blur-md border border-slate-700/70">
+              <ShieldCheck className="w-3.5 h-3.5 text-[#00C261] shrink-0" />
               <div className="flex flex-col min-w-0">
-                <span className="font-mono text-[10px] sm:text-[11px] font-black tracking-wider text-[#D4AF37] uppercase leading-none truncate">
-                  PIVOT FX PROP TRADING FLOOR
+                <span className="font-mono text-[10px] font-semibold tracking-wider text-slate-100 uppercase leading-none truncate">
+                  PIVOT FX PROP DESK
                 </span>
                 <span className="font-mono text-[9px] text-slate-400 leading-tight mt-0.5 truncate">
-                  NAIROBI FINANCIAL DISTRICT · UTC+3 (EAT)
+                  NAIROBI · UTC+3 (EAT)
                 </span>
               </div>
             </div>
@@ -243,7 +285,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             <div className="absolute bottom-4 left-4 right-4 z-20 flex items-center justify-between gap-2 text-xs font-mono text-slate-200 tabular-nums flex-wrap">
               <span className="inline-flex items-center gap-1.5">
                 <Shield className="w-3.5 h-3.5 text-[#00C261]" />
-                <span>Gilgil Shield · Strict Micro-Lot Risk Discipline</span>
+                <span>Capital Shield · Strict Micro-Lot Risk Discipline</span>
               </span>
               <span className="text-[#D4AF37] font-bold">CMA KE Standard</span>
             </div>
@@ -296,7 +338,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   key={m.pair}
                   type="button"
                   onClick={() => handleInspectPair(m.pair)}
-                  className="group p-5 rounded-2xl bg-[#0B101E] border border-slate-800 hover:border-[#D4AF37] transition text-left flex flex-col justify-between space-y-3 font-mono tabular-nums"
+                  className="group p-4 sm:p-5 rounded-2xl bg-[#0C1220] border border-slate-800/80 hover:border-[#D4AF37]/50 transition-colors text-left flex flex-col justify-between space-y-3 font-mono tabular-nums"
                 >
                   <div className="space-y-1.5">
                     <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 text-xs">
@@ -351,7 +393,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           <div className="space-y-1">
             <div className="flex items-center gap-2 text-xs font-mono text-[#D4AF37] font-bold">
               <Layers className="w-4 h-4 shrink-0" />
-              <span>Nine Independent Institutional Workstations</span>
+              <span>Ten Independent Institutional Workstations</span>
             </div>
             <h2 className="text-2xl sm:text-3xl lg:text-4xl font-black text-white tracking-tight text-balance">
               Select a Pillar Workstation
@@ -369,7 +411,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               <button
                 type="button"
                 onClick={() => onSelectPillar(pillar04.id)}
-                className="lg:col-span-6 group p-6 sm:p-7 rounded-2xl bg-gradient-to-br from-[#0F172A] via-[#0B101E] to-[#0A1324] border border-[#D4AF37]/50 hover:border-[#D4AF37] transition flex flex-col justify-between text-left space-y-5"
+                className="lg:col-span-6 group p-6 sm:p-7 rounded-2xl bg-[#0D1424] border border-[#D4AF37]/35 hover:border-[#D4AF37]/70 transition-colors flex flex-col justify-between text-left space-y-5"
               >
                 <div className="space-y-3">
                   <div className="flex items-center justify-between gap-2 text-xs font-mono text-slate-400">
@@ -407,7 +449,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                     key={pillar.id}
                     type="button"
                     onClick={() => onSelectPillar(pillar.id)}
-                    className="lg:col-span-3 group p-6 rounded-2xl bg-[#0B101E] border border-slate-800 hover:border-[#D4AF37] transition flex flex-col justify-between text-left space-y-4"
+                    className="lg:col-span-3 group p-5 sm:p-6 rounded-2xl bg-[#0C1220] border border-slate-800/80 hover:border-[#D4AF37]/50 transition-colors flex flex-col justify-between text-left space-y-4"
                   >
                     <div className="space-y-3">
                       <div className="flex items-center justify-between gap-2 text-xs font-mono text-slate-400">
@@ -440,7 +482,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 key={pillar.id}
                 type="button"
                 onClick={() => onSelectPillar(pillar.id)}
-                className="group p-6 rounded-2xl bg-[#0B101E] border border-slate-800 hover:border-[#D4AF37] transition flex flex-col justify-between text-left space-y-4"
+                className="group p-5 sm:p-6 rounded-2xl bg-[#0C1220] border border-slate-800/80 hover:border-[#D4AF37]/50 transition-colors flex flex-col justify-between text-left space-y-4"
               >
                 <div className="space-y-2.5">
                   <div className="flex items-center justify-between w-full text-xs font-mono text-slate-400">
@@ -473,8 +515,14 @@ export const LandingPage: React.FC<LandingPageProps> = ({
         </div>
       </section>
 
-      {/* 3. PURE INFORMATIONAL COLOR-CODED EAT SESSION TIMEFRAME CARDS (FOLLOW PILLARS BELOW) */}
+      {/* 3. GLOBAL SESSION SCHEDULE & OPENS/CLOSES COUNTDOWN MATRIX */}
       <EatSessionPlaybookMatrix />
+
+      {/* 4. HIGH-IMPACT TRADING NEWS ALERTS, SESSION ORIGIN & PROJECTIONS */}
+      <LiveNewsAlertDeck onOpenNewsPillar={handleOpenNewsPillar} onOpenPair={handleInspectPair} />
+
+      {/* 5. LIVE STRATEGY ACCURACY, RULES & WALK-FORWARD SAMPLES */}
+      <StrategyAccuracyDesk markets={liveMarkets} onInspectPair={handleInspectPair} />
     </div>
   );
 };
