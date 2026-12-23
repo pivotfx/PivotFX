@@ -14,6 +14,7 @@ import {
   ShieldCheck,
   Target,
   Sparkles,
+  RefreshCw,
 } from 'lucide-react';
 import {
   globalLiveStream,
@@ -76,6 +77,9 @@ export const TradingViewEmbedWidget: React.FC<TradingViewEmbedWidgetProps> = ({
   const [tvSyncInput, setTvSyncInput] = useState<string>('');
   const [tvSyncFeedback, setTvSyncFeedback] = useState<string | null>(null);
   const [copiedTicket, setCopiedTicket] = useState(false);
+  const [iframeLoaded, setIframeLoaded] = useState(false);
+  const [iframeNonce, setIframeNonce] = useState(0);
+  const [copiedTvUrl, setCopiedTvUrl] = useState(false);
 
   useEffect(() => {
     const unsub = globalLiveStream.subscribe((next) => setStreamState(next));
@@ -85,6 +89,19 @@ export const TradingViewEmbedWidget: React.FC<TradingViewEmbedWidgetProps> = ({
       unsubRisk();
     };
   }, []);
+
+  useEffect(() => {
+    setIframeLoaded(false);
+  }, [pair, timeframe, iframeNonce]);
+
+  useEffect(() => {
+    if (!isFullscreen) return;
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsFullscreen(false);
+    };
+    window.addEventListener('keydown', onEsc);
+    return () => window.removeEventListener('keydown', onEsc);
+  }, [isFullscreen]);
 
   useEffect(() => {
     setTvSyncInput('');
@@ -236,7 +253,7 @@ BOS: ${tvBosAnalysis.structureSummary}`;
     <div
       className={`rounded-2xl overflow-hidden border border-[#D4AF37]/40 bg-slate-950 transition-all ${
         isFullscreen
-          ? 'fixed inset-4 z-50 shadow-2xl flex flex-col bg-slate-950/98 backdrop-blur-xl border-[#D4AF37]'
+          ? 'fixed inset-2 sm:inset-4 z-[90] shadow-2xl flex flex-col bg-slate-950/98 backdrop-blur-xl border-[#D4AF37]'
           : 'relative shadow-xl'
       }`}
     >
@@ -321,6 +338,32 @@ BOS: ${tvBosAnalysis.structureSummary}`;
 
         {/* Action Controls */}
         <div className="flex items-center gap-1.5 ml-auto">
+          <button
+            type="button"
+            onClick={() => setIframeNonce((n) => n + 1)}
+            className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition"
+            title="Reload TradingView Chart"
+            aria-label="Reload TradingView Chart"
+          >
+            <RefreshCw className={`w-4 h-4 ${!iframeLoaded ? 'animate-spin text-[#D4AF37]' : ''}`} />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              try {
+                navigator.clipboard.writeText(launchIndependentTvUrl);
+              } catch {}
+              setCopiedTvUrl(true);
+              window.setTimeout(() => setCopiedTvUrl(false), 2000);
+            }}
+            className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[10px] font-mono font-bold transition whitespace-nowrap shrink-0"
+            title="Copy TradingView.com link if popup is blocked"
+          >
+            {copiedTvUrl ? <Check className="w-3 h-3 text-[#00C261]" /> : <Copy className="w-3 h-3 text-[#D4AF37]" />}
+            <span className="hidden md:inline">{copiedTvUrl ? 'Copied' : 'Copy TV Link'}</span>
+          </button>
+
           <a
             href={launchIndependentTvUrl}
             target="_blank"
@@ -335,7 +378,8 @@ BOS: ${tvBosAnalysis.structureSummary}`;
             type="button"
             onClick={() => setIsFullscreen(!isFullscreen)}
             className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition"
-            title={isFullscreen ? 'Exit Fullscreen' : 'Fullscreen Chart'}
+            title={isFullscreen ? 'Exit Fullscreen (Esc)' : 'Fullscreen Chart'}
+            aria-label={isFullscreen ? 'Exit Fullscreen' : 'Fullscreen Chart'}
           >
             {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
           </button>
@@ -416,18 +460,47 @@ BOS: ${tvBosAnalysis.structureSummary}`;
       {/* Main Split Workspace: Live TradingView Chart + Auto-Synced Signal Card */}
       <div className={`grid grid-cols-1 ${isFullscreen ? 'flex-1 h-full' : 'xl:grid-cols-12'}`}>
         <div
-          className={`${
-            isFullscreen ? 'h-full w-full' : 'xl:col-span-8 h-[460px] sm:h-[540px]'
-          } border-b xl:border-b-0 xl:border-r border-slate-800`}
+          className={`relative ${
+            isFullscreen ? 'h-full w-full' : 'xl:col-span-8 h-[440px] sm:h-[540px]'
+          } border-b xl:border-b-0 xl:border-r border-slate-800 bg-[#0B101E]`}
         >
+          {!iframeLoaded && (
+            <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 p-6 text-center bg-[#080C14]/95">
+              <RefreshCw className="w-6 h-6 text-[#D4AF37] animate-spin" />
+              <p className="text-xs font-mono text-slate-200 font-bold">
+                Loading live TradingView chart ({symbol} · {timeframe})...
+              </p>
+              <p className="text-[11px] font-sans text-slate-400 max-w-sm">
+                If your browser or preview sandbox blocks embedded frames, open the full chart directly or copy the link below.
+              </p>
+              <div className="flex items-center gap-2 flex-wrap justify-center">
+                <a
+                  href={launchIndependentTvUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-3 py-1.5 rounded-lg bg-[#D4AF37] text-black text-xs font-mono font-black inline-flex items-center gap-1"
+                >
+                  <span>Open TradingView.com</span>
+                  <ExternalLink className="w-3 h-3" />
+                </a>
+                <button
+                  type="button"
+                  onClick={() => setIframeNonce((n) => n + 1)}
+                  className="px-3 py-1.5 rounded-lg bg-slate-800 text-slate-200 text-xs font-mono font-bold hover:bg-slate-700"
+                >
+                  Retry Embed
+                </button>
+              </div>
+            </div>
+          )}
           <iframe
-            key={`${symbol}-${interval}`}
+            key={`${symbol}-${interval}-${iframeNonce}`}
             src={iframeUrl}
             title={`TradingView Chart ${pair}`}
+            onLoad={() => setIframeLoaded(true)}
             className="w-full h-full border-0"
             allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-            sandbox="allow-scripts allow-same-origin allow-popups allow-forms"
-            loading="lazy"
+            sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-forms allow-top-navigation-by-user-activation"
           />
         </div>
 

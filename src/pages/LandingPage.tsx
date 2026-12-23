@@ -141,20 +141,20 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   const remainingPillars = PILLARS_MASTERCLASS_DATA.filter((p) => !coreSet.has(p.number));
 
   return (
-    <div className="space-y-12 pb-24">
+    <div className="space-y-10 sm:space-y-12 pb-12 sm:pb-16">
       {/* 1. ARCHITECTURAL HERO SECTION */}
-      <section className="rounded-3xl bg-[#0B101E] border border-slate-800 overflow-hidden shadow-2xl">
+      <section className="rounded-2xl sm:rounded-3xl bg-[#0B101E] border border-slate-800 overflow-hidden shadow-2xl">
         <div className="grid grid-cols-1 lg:grid-cols-12 items-stretch">
           {/* Left Narrative & Primary Workstation Entry */}
-          <div className="lg:col-span-7 p-6 sm:p-10 lg:p-12 flex flex-col justify-between space-y-8">
-            <div className="space-y-4">
-              <div className="flex items-center gap-2 text-xs font-mono text-[#D4AF37] flex-wrap tabular-nums">
+          <div className="lg:col-span-7 p-5 sm:p-9 lg:p-12 flex flex-col justify-between space-y-6 sm:space-y-8">
+            <div className="space-y-3.5 sm:space-y-4">
+              <div className="flex items-center gap-x-2 gap-y-1 text-[11px] sm:text-xs font-mono text-[#D4AF37] flex-wrap tabular-nums">
                 <span className="font-bold">PivotFx Prop Firm &amp; Forex Academy</span>
                 <span aria-hidden="true" className="text-slate-600">·</span>
                 <span className="text-slate-300">
                   {macroContext.eatDayString} · {macroContext.eatTimeString}
                 </span>
-                <span aria-hidden="true" className="text-slate-600">·</span>
+                <span aria-hidden="true" className="text-slate-600 hidden sm:inline">·</span>
                 <span className="text-[#00C261] font-semibold">{macroContext.sessionWindowName}</span>
               </div>
 
@@ -165,14 +165,18 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               <p className="text-sm sm:text-base text-slate-300 max-w-xl leading-relaxed">
                 Nine independent institutional workstations engineered for disciplined funded-account execution. Know exact Nairobi EAT market openings and session quality before scanning live setups inside Pillar 04.
               </p>
+
+              <p className="text-[11px] font-mono text-slate-400 leading-relaxed">
+                Live feeds: Binance Spot (Crypto) · Swissquote + Yahoo OHLC (FX &amp; Gold) · TradingView charts embedded
+              </p>
             </div>
 
-            <div className="space-y-6">
+            <div className="space-y-5 sm:space-y-6">
               <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
                 <button
                   type="button"
                   onClick={handleOpenMarketRadar}
-                  className="px-6 py-4 rounded-xl btn-gold text-black font-black text-xs uppercase tracking-wider flex items-center justify-center gap-2 transition active:scale-95 whitespace-nowrap shrink-0 shadow-[0_0_24px_rgba(212,175,55,0.28)]"
+                  className="min-h-[48px] px-5 sm:px-6 py-3.5 rounded-xl btn-gold text-black font-black text-xs uppercase tracking-wider flex items-center justify-center gap-2 transition active:scale-95 whitespace-nowrap shrink-0 shadow-[0_0_24px_rgba(212,175,55,0.28)]"
                 >
                   <span>Open Pillar 04: AI Market Radar</span>
                   <ArrowRight className="w-4 h-4" />
@@ -181,7 +185,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 <button
                   type="button"
                   onClick={handleOpenCameraScanner}
-                  className="px-5 py-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-100 font-bold text-xs border border-slate-700 hover:border-[#D4AF37] transition flex items-center justify-center gap-2 whitespace-nowrap shrink-0"
+                  className="min-h-[48px] px-5 py-3.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-100 font-bold text-xs border border-slate-700 hover:border-[#D4AF37] transition flex items-center justify-center gap-2 whitespace-nowrap shrink-0"
                 >
                   <Camera className="w-4 h-4 text-[#D4AF37]" />
                   <span>Camera Chart Scanner</span>
@@ -189,32 +193,32 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               </div>
 
               {/* Clean Architectural Metrics Row */}
-              <div className="grid grid-cols-3 gap-4 pt-5 border-t border-slate-800/80 text-xs font-mono tabular-nums">
+              <div className="grid grid-cols-3 gap-2.5 sm:gap-4 pt-4 sm:pt-5 border-t border-slate-800/80 text-[11px] sm:text-xs font-mono tabular-nums">
                 <div>
                   <span className="text-slate-400 block">Architecture</span>
-                  <strong className="text-sm sm:text-base text-white font-black">9 Workstations</strong>
+                  <strong className="text-xs sm:text-base text-white font-black">9 Workstations</strong>
                 </div>
                 <div>
                   <span className="text-slate-400 block">Market Scope</span>
-                  <strong className="text-sm sm:text-base text-[#D4AF37] font-black">15 Assets in P4</strong>
+                  <strong className="text-xs sm:text-base text-[#D4AF37] font-black">15 Assets in P4</strong>
                 </div>
                 <div>
                   <span className="text-slate-400 block">Risk Standard</span>
-                  <strong className="text-sm sm:text-base text-[#00C261] font-black">4% Daily Guard</strong>
+                  <strong className="text-xs sm:text-base text-[#00C261] font-black">4% Daily Guard</strong>
                 </div>
               </div>
             </div>
           </div>
 
           {/* Right Visual Panel */}
-          <div className="lg:col-span-5 relative min-h-[280px] lg:min-h-full bg-[#080C15] border-t lg:border-t-0 lg:border-l border-slate-800 overflow-hidden flex items-center justify-center">
-            <div className="absolute top-4 left-4 z-20 flex items-center gap-2.5 px-3.5 py-2 rounded-xl bg-slate-950/90 backdrop-blur-md border border-[#D4AF37]/80">
+          <div className="lg:col-span-5 relative min-h-[240px] sm:min-h-[280px] lg:min-h-full bg-[#080C15] border-t lg:border-t-0 lg:border-l border-slate-800 overflow-hidden flex items-center justify-center">
+            <div className="absolute top-3.5 left-3.5 max-w-[calc(100%-1.75rem)] z-20 flex items-center gap-2 px-3 py-2 rounded-xl bg-slate-950/90 backdrop-blur-md border border-[#D4AF37]/70">
               <ShieldCheck className="w-4 h-4 text-[#00C261] shrink-0" />
-              <div className="flex flex-col">
-                <span className="font-mono text-[11px] font-black tracking-widest text-[#D4AF37] uppercase leading-none">
+              <div className="flex flex-col min-w-0">
+                <span className="font-mono text-[10px] sm:text-[11px] font-black tracking-wider text-[#D4AF37] uppercase leading-none truncate">
                   PIVOT FX PROP TRADING FLOOR
                 </span>
-                <span className="font-mono text-[9px] text-slate-400 leading-tight mt-0.5">
+                <span className="font-mono text-[9px] text-slate-400 leading-tight mt-0.5 truncate">
                   NAIROBI FINANCIAL DISTRICT · UTC+3 (EAT)
                 </span>
               </div>
@@ -295,18 +299,18 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   className="group p-5 rounded-2xl bg-[#0B101E] border border-slate-800 hover:border-[#D4AF37] transition text-left flex flex-col justify-between space-y-3 font-mono tabular-nums"
                 >
                   <div className="space-y-1.5">
-                    <div className="flex items-center justify-between gap-2 text-xs">
-                      <div className="flex items-center gap-2 min-w-0">
+                    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 text-xs">
+                      <div className="flex items-center gap-2 min-w-0 flex-wrap">
                         <span className="text-base font-black text-white group-hover:text-[#D4AF37] transition-colors">
                           {m.pair}
                         </span>
                         {isCaution && btStats && (
-                          <span className="text-[10px] font-black text-amber-300 border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 rounded whitespace-nowrap shrink-0">
-                            CAUTION · {btStats.netExpectancyR.toFixed(2)}R
+                          <span className="text-[10px] font-bold text-amber-300 whitespace-nowrap shrink-0">
+                            · Caution {btStats.netExpectancyR.toFixed(2)}R
                           </span>
                         )}
                       </div>
-                      <span className={`font-black whitespace-nowrap shrink-0 ${dirColor}`}>
+                      <span className={`font-black text-[11px] whitespace-nowrap shrink-0 ${dirColor}`}>
                         {dirLabel} · {readinessLabel}
                       </span>
                     </div>

@@ -13,8 +13,8 @@ export const Footer: React.FC<FooterProps> = ({
   onOpenLogoModal,
 }) => {
   return (
-    <footer className="w-full bg-[#060910] border-t border-slate-800 text-slate-400 mt-16 overflow-hidden">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-12">
+    <footer className="w-full bg-[#060910] border-t border-slate-800 text-slate-400 mt-12 sm:mt-16 overflow-hidden">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-10 sm:pt-12 pb-24 md:pb-12">
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-8 lg:gap-10 mb-10 items-start">
           {/* Col 1: Brand & Identity (4 Cols on Desktop, min-w-0 prevents text collision) */}
           <div className="lg:col-span-4 min-w-0 space-y-3.5">

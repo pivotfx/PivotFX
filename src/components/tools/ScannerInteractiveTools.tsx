@@ -4064,13 +4064,16 @@ Broker: ${broker.toUpperCase()}`;
               if (customP && customP > 0) {
                 setCurrentPrice(customP);
               }
+              setView2SubTab('MT5_EA');
               setScannerView('favorable_chart');
               window.setTimeout(() => {
-                const tvPanel = document.getElementById('scanner-tradingview-panel');
-                if (tvPanel) {
-                  tvPanel.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                }
-              }, 140);
+                window.requestAnimationFrame(() => {
+                  const tvPanel = document.getElementById('scanner-tradingview-panel');
+                  if (tvPanel) {
+                    tvPanel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                  }
+                });
+              }, 180);
             }}
           />
         </div>

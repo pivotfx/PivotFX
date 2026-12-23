@@ -732,10 +732,10 @@ export const LiveInteractiveCandleChart: React.FC<LiveInteractiveCandleChartProp
       </div>
 
       {/* SVG Interactive Candlestick Chart Canvas */}
-      <div className="relative w-full overflow-hidden rounded-xl bg-[#040811] border border-slate-800/90">
+      <div className="relative w-full overflow-hidden rounded-xl bg-[#040811] border border-slate-800/90 touch-pan-y">
         <svg
           viewBox={`0 0 ${svgWidth} ${svgHeight}`}
-          className="w-full h-[250px] sm:h-[305px] select-none block"
+          className="w-full h-[245px] sm:h-[310px] lg:h-[345px] select-none block"
         >
           {/* Profit & Risk Zone Bands showing exact BUY/SELL direction relative to EP & Candle (muted when suppressed) */}
           <rect

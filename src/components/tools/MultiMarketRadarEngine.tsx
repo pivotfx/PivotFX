@@ -1308,7 +1308,7 @@ input double   MaxRiskUsdPerTrade  = ${computed.actualRiskUsd.toFixed(2)};`;
               </div>
 
               {/* Main Independent Market Card */}
-              <div className="rounded-3xl p-4 sm:p-6 bg-slate-950 border-2 border-[#D4AF37]/80 shadow-2xl space-y-4">
+              <div className="rounded-2xl sm:rounded-3xl p-3.5 sm:p-6 bg-slate-950 border border-[#D4AF37]/60 sm:border-2 sm:border-[#D4AF37]/80 shadow-2xl space-y-4">
                 {/* Compact Header: Identity, Live Quote, Verdict & Controls */}
                 <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b border-slate-800 pb-4">
                   <div className="space-y-1.5">
@@ -1663,7 +1663,7 @@ input double   MaxRiskUsdPerTrade  = ${computed.actualRiskUsd.toFixed(2)};`;
                 {/* 5 CLICKABLE INDEPENDENT SUB-CARD TABS */}
                 {!focusMode && (
                 <div className="pt-2 border-t border-slate-800">
-                  <div className="flex items-center gap-1.5 overflow-x-auto pb-2">
+                  <div className="flex items-center gap-1.5 overflow-x-auto touch-scroll-x pb-2">
                     {subTabItems.map((tab) => {
                       const active = activeSubTab === tab.id;
                       return (
@@ -2182,7 +2182,7 @@ input double   MaxRiskUsdPerTrade  = ${computed.actualRiskUsd.toFixed(2)};`;
               </div>
 
               {/* Slim Mobile Sticky Quick-Action Bar (<= 56px, md:hidden) */}
-              <div className="md:hidden sticky bottom-2 z-30 h-14 px-3 rounded-2xl bg-[#070B14]/95 border border-[#D4AF37]/50 flex items-center justify-between gap-2 shadow-2xl">
+              <div className="md:hidden sticky bottom-2 z-30 min-h-[56px] px-3 py-1.5 rounded-2xl bg-[#070B14]/95 backdrop-blur-md border border-[#D4AF37]/50 flex items-center justify-between gap-2 shadow-2xl mb-1">
                 <div className="min-w-0 text-[11px]">
                   <strong className="text-white block truncate">{focusedMarket.pair}</strong>
                   <span className="text-[#D4AF37] font-bold">@ {focusedMarket.price}</span>

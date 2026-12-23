@@ -10,7 +10,7 @@ import { Navbar } from './components/common/Navbar';
 import { Footer } from './components/common/Footer';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
 import { LandingPage } from './pages/LandingPage';
-import { BellRing, ArrowUpRight, X } from 'lucide-react';
+import { BellRing, ArrowUpRight, X, Home, Scan, Target, ShieldCheck } from 'lucide-react';
 
 const PillarMasterclassPage = lazy(() =>
   import('./pages/PillarMasterclassPage').then((m) => ({ default: m.PillarMasterclassPage }))
@@ -41,6 +41,7 @@ export default function App() {
   const [showLogoModal, setShowLogoModal] = useState(false);
   const [showCommandPalette, setShowCommandPalette] = useState(false);
   const [triggeredAlertToast, setTriggeredAlertToast] = useState<PriceAlertRule | null>(null);
+  const [focusedPairOpen, setFocusedPairOpen] = useState(false);
   const [killSwitchUntil, setKillSwitchUntil] = useState<number | null>(() => {
     try {
       const saved = localStorage.getItem('pivotfx_killswitch_until');
@@ -126,6 +127,7 @@ export default function App() {
       if (!active) return;
       const syncTitle = () => {
         const st = globalLiveStream.getState();
+        setFocusedPairOpen(Boolean(st.selectedPair));
         const openOrders = Object.values(st.activeOrders).filter(Boolean);
         if (openOrders.length === 0) {
           document.title = DEFAULT_DOCUMENT_TITLE;
@@ -201,7 +203,7 @@ export default function App() {
         onOpenLogoModal={() => setShowLogoModal(true)}
         onOpenQuickJump={() => setShowCommandPalette(true)}
       />
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 pt-6">
+      <main className="flex-1 max-w-7xl w-full mx-auto px-3.5 sm:px-6 pt-4 sm:pt-6">
         {activeTab === 'landing' || !activePillar ? (
           <LandingPage
             onSelectPillar={handleSelectTab}
@@ -226,6 +228,38 @@ export default function App() {
         )}
       </main>
       <Footer onSelectTab={handleSelectTab} onOpenLogoModal={() => setShowLogoModal(true)} />
+
+      {/* Mobile Thumb-Zone Bottom Navigation (hidden when focused chart bar is visible) */}
+      {!(activeTab === '/ai-scanner' && focusedPairOpen) && (
+        <nav
+          aria-label="Primary Mobile Navigation"
+          className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-[#080C14]/95 backdrop-blur-md border-t border-slate-800 pb-safe"
+        >
+          <div className="grid grid-cols-4 h-14">
+            {[
+              { id: 'landing' as PageTab, label: 'Home', icon: <Home className="w-[18px] h-[18px]" /> },
+              { id: '/ai-scanner' as PageTab, label: 'Radar', icon: <Scan className="w-[18px] h-[18px]" /> },
+              { id: '/strategy-vault' as PageTab, label: 'Strategy', icon: <Target className="w-[18px] h-[18px]" /> },
+              { id: '/risk-management' as PageTab, label: 'Risk', icon: <ShieldCheck className="w-[18px] h-[18px]" /> },
+            ].map((item) => {
+              const isActive = activeTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => handleSelectTab(item.id)}
+                  className={`flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold transition-colors ${
+                    isActive ? 'text-[#D4AF37]' : 'text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  {item.icon}
+                  <span>{item.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </nav>
+      )}
       {showLogoModal && (
         <Suspense fallback={null}>
           <DownloadLogoModal isOpen={showLogoModal} onClose={() => setShowLogoModal(false)} />
@@ -244,7 +278,7 @@ export default function App() {
       {triggeredAlertToast && (
         <div
           role="status"
-          className="fixed bottom-5 right-5 z-[110] max-w-sm w-[calc(100%-2.5rem)] rounded-2xl bg-[#0A1322] border-2 border-cyan-400 shadow-2xl p-4 font-mono tabular-nums space-y-2.5"
+          className="fixed bottom-18 md:bottom-5 right-3.5 md:right-5 z-[110] max-w-sm w-[calc(100%-1.75rem)] rounded-2xl bg-[#0A1322] border-2 border-cyan-400 shadow-2xl p-4 font-mono tabular-nums space-y-2.5"
         >
           <div className="flex items-start justify-between gap-2">
             <div className="flex items-center gap-2 text-cyan-300 text-xs font-black">
