@@ -1576,7 +1576,7 @@ InpMagicNumber=777129
         return;
       }
 
-      if (queryLower.includes('risk') || queryLower.includes('gilgil') || queryLower.includes('2') || queryLower.includes('size')) {
+      if (queryLower.includes('risk') || queryLower.includes('shield') || queryLower.includes('2') || queryLower.includes('size')) {
         verdict = 'GREEN_LIGHT';
         reply = `**$2 Capital Preservation Audit:**
 • On a micro or standard account with ${broker.toUpperCase()}, 1 pip on 0.01 lot is worth $0.10 USD (approx 13 KES).

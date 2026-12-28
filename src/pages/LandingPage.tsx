@@ -209,7 +209,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               </h1>
 
               <p className="text-sm sm:text-base text-slate-400 max-w-xl leading-relaxed">
-                Ten institutional workstations engineered for disciplined execution. Live Nairobi EAT session timing, day-by-day news calendar with Buy/Sell notes, multi-asset setups, and embedded TradingView charts.
+                Ten institutional workstations engineered for disciplined execution. Live global session timing, day-by-day news calendar with Buy/Sell notes, multi-asset setups, and embedded TradingView charts.
               </p>
             </div>
 
@@ -400,7 +400,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             </h2>
           </div>
           <p className="text-xs font-mono text-slate-400 max-w-md">
-            Click any workstation card to inspect live multi-market setups, charts, risk sizing, and trade logs. Live Nairobi EAT session cards follow below.
+            Click any workstation card to inspect live multi-market setups, charts, risk sizing, and trade logs. Live session timing cards follow below.
           </p>
         </div>
 

@@ -6,6 +6,7 @@ import {
   getPairSpecs,
   getBrokerSpreadForPair,
 } from '../../utils/liveMarketEngine';
+import { formatTimeInUserTz } from '../../utils/timezonePreference';
 import {
   CandlestickChart,
   TrendingUp,
@@ -315,12 +316,7 @@ export const LiveInteractiveCandleChart: React.FC<LiveInteractiveCandleChartProp
       ? visibleCandles[hoveredIdx]
       : visibleCandles[visibleCandles.length - 1];
   const inspectedTimeEat = inspectedCandle?.time
-    ? new Date(inspectedCandle.time * 1000).toLocaleTimeString('en-GB', {
-        timeZone: 'Africa/Nairobi',
-        hour: '2-digit',
-        minute: '2-digit',
-        hour12: false,
-      }) + ' EAT'
+    ? formatTimeInUserTz(inspectedCandle.time * 1000, false)
     : null;
 
   const isBtc = pair.includes('BTC');

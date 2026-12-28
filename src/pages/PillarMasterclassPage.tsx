@@ -314,33 +314,46 @@ export const PillarMasterclassPage: React.FC<PillarMasterclassPageProps> = ({
                   </p>
                 </div>
 
-                {/* Core Institutional Concept */}
-                <div className="space-y-3">
-                  <h4 className="text-xs font-mono font-bold uppercase tracking-wider text-[#D4AF37] flex items-center gap-1.5">
-                    <BookOpen className="w-4 h-4" />
-                    <span>Core Institutional Concept:</span>
-                  </h4>
-                  <p className="text-sm text-slate-200 leading-relaxed p-4 rounded-2xl bg-slate-950/60 border border-slate-800/80">
-                    {selectedLesson.concept}
-                  </p>
+                {/* Step 1: Plain-English Concept & Rules (Single Source — No Duplication) */}
+                <div className="space-y-4">
+                  <div className="p-4 sm:p-5 rounded-2xl bg-slate-950/70 border border-slate-800/80 space-y-2">
+                    <h4 className="text-xs font-mono font-bold uppercase tracking-wider text-[#D4AF37] flex items-center gap-1.5">
+                      <BookOpen className="w-4 h-4" />
+                      <span>Step 1 · Learn the Core Concept</span>
+                    </h4>
+                    <p className="text-sm text-slate-200 leading-relaxed">
+                      {selectedLesson.concept}
+                    </p>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    {selectedLesson.bulletPoints.map((bp, idx) => {
+                      const hasColon = bp.includes(':');
+                      const heading = hasColon ? bp.split(':')[0] : `Rule ${idx + 1}`;
+                      const body = hasColon ? bp.split(':').slice(1).join(':').trim() : bp;
+                      return (
+                        <div
+                          key={idx}
+                          className="p-4 rounded-2xl bg-[#070A11] border border-slate-800/80 space-y-1.5"
+                        >
+                          <div className="flex items-center gap-2">
+                            <span className="w-5 h-5 rounded-md bg-[#D4AF37]/15 text-[#F3D36B] text-[10px] font-mono font-bold flex items-center justify-center shrink-0">
+                              {idx + 1}
+                            </span>
+                            <strong className="text-xs sm:text-sm font-semibold text-white">
+                              {heading}
+                            </strong>
+                          </div>
+                          <p className="text-xs text-slate-300 leading-relaxed pl-7">
+                            {body}
+                          </p>
+                        </div>
+                      );
+                    })}
+                  </div>
                 </div>
 
-                {/* Key Structural Rules */}
-                <div className="p-5 rounded-2xl bg-slate-950/80 border border-slate-800 space-y-3">
-                  <span className="text-xs font-mono font-bold text-slate-400 uppercase tracking-wider">
-                    Key Execution & Risk Rules:
-                  </span>
-                  <ul className="space-y-2 text-xs sm:text-sm text-slate-300">
-                    {selectedLesson.bulletPoints.map((bp, idx) => (
-                      <li key={idx} className="flex items-start gap-2.5">
-                        <span className="text-[#D4AF37] shrink-0 font-bold text-sm">▶</span>
-                        <span className="leading-snug">{bp}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-
-                {/* Visual Candlestick & Technical Blueprint Card */}
+                {/* Step 2: Static Worked Chart Example, Study Notes & Past Closed Trades */}
                 <LessonCandleIllustration lesson={selectedLesson} />
 
                 {/* Comprehensive Deep Lesson Expounded Mastery (Real-World Case Study + MT4 Ticket + Checklist) */}
@@ -429,7 +442,7 @@ export const PillarMasterclassPage: React.FC<PillarMasterclassPageProps> = ({
                   Step-by-Step Order · {completedLessons.length}/{pillar.lessons.length} Done
                 </span>
                 <p className="text-xs sm:text-sm text-slate-300">
-                  Every lesson includes a tailored candlestick diagram, a <strong className="text-white">Live Real Chart</strong> tab, a worked case study, checklist, and 2-question quiz.
+                  Every lesson includes a step-by-step <strong className="text-white">Worked Chart Example</strong>, reference notes, practice math calculator, checklist, and a 2-question quiz.
                 </p>
               </div>
               {nextUnfinishedLesson && (
@@ -552,7 +565,7 @@ export const PillarMasterclassPage: React.FC<PillarMasterclassPageProps> = ({
                         New to Forex? Start Here First
                       </span>
                       <p className="text-xs sm:text-sm text-slate-300">
-                        Learn from Lesson 01 (<strong className="text-white">What is Forex</strong>) through Pips, Lots, TradingView, MT4/MT5, ICT &amp; Live Charts — with diagrams, real charts, and quizzes inside every lesson.
+                        Learn from Lesson 01 (<strong className="text-white">What is Forex</strong>) through Pips, Lots, TradingView, MT4/MT5, ICT &amp; Structure — with step-by-step worked chart examples, math practice, and quizzes inside every lesson.
                       </p>
                     </div>
                     <button

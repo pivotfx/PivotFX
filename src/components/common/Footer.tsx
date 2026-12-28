@@ -67,7 +67,7 @@ export const Footer: React.FC<FooterProps> = ({
                   onClick={() => onSelectTab('/strategy-vault')}
                   className="hover:text-white transition text-left block w-full leading-snug"
                 >
-                  Pillar 03: Strategy Vault (SMC · FVG · CRT · 21 Lessons)
+                  Pillar 03: Strategy Vault (SMC · FVG · CRT)
                 </button>
               </li>
               <li>
@@ -76,7 +76,7 @@ export const Footer: React.FC<FooterProps> = ({
                   onClick={() => onSelectTab('/ai-scanner')}
                   className="hover:text-white transition text-left block w-full leading-snug"
                 >
-                  Pillar 04: Super AI Radar &amp; MT5 Execution (11 Lessons)
+                  Pillar 04: Super AI Radar &amp; MT5 Execution
                 </button>
               </li>
               <li>
@@ -130,7 +130,7 @@ export const Footer: React.FC<FooterProps> = ({
                   onClick={() => onSelectTab('/macro-safety')}
                   className="hover:text-white transition text-left block w-full leading-snug"
                 >
-                  Pillar 09: Global Safety &amp; Kenya EAT Timer
+                  Pillar 09: Global Safety &amp; Session Timer
                 </button>
               </li>
               <li>

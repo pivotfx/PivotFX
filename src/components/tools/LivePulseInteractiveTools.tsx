@@ -7,6 +7,11 @@ import {
   getCurrentMacroContext
 } from '../../utils/liveMarketEngine';
 import {
+  getActiveTimezone,
+  formatTimeInUserTz,
+  subscribeTimezoneChange,
+} from '../../utils/timezonePreference';
+import {
   Clock,
   Sparkles,
   Copy,
@@ -25,11 +30,16 @@ export const LivePulseInteractiveTools: React.FC = () => {
   const [superAiNotes, setSuperAiNotes] = useState(
     () => globalLiveStream.getState().superAiNotes
   );
-  const [eatTime, setEatTime] = useState<string>('');
+  const [displayTime, setDisplayTime] = useState<string>('');
+  const [activeTzLabel, setActiveTzLabel] = useState<string>(() => getActiveTimezone().shortLabel);
+  const [activeTzFull, setActiveTzFull] = useState<string>(() => getActiveTimezone().label);
   const [countdownStr, setCountdownStr] = useState<string>('');
-  const [nextEventName, setNextEventName] = useState<string>('London Open (10:00 EAT)');
+  const [nextEventName, setNextEventName] = useState<string>('London Open');
+  const [scheduleRows, setScheduleRows] = useState<
+    Array<{ id: string; label: string; window: string; cls: string; textCls: string; bold?: boolean }>
+  >([]);
   const [activeSession, setActiveSession] = useState<{ name: string; status: 'OPEN' | 'PREP' | 'CLOSED'; desc: string }>({
-    name: 'Syncing Nairobi Desk...',
+    name: 'Syncing Session Desk...',
     status: 'OPEN',
     desc: 'Connecting to real-time liquidity schedule.'
   });
@@ -55,16 +65,16 @@ export const LivePulseInteractiveTools: React.FC = () => {
   const [weeklyKeyEvents, setWeeklyKeyEvents] = useState<string>(() => {
     try {
       const saved = localStorage.getItem('pivotfx_weekly_gameplan');
-      if (saved) return JSON.parse(saved).weeklyKeyEvents || 'Wednesday US CPI (15:30 EAT)';
+      if (saved) return JSON.parse(saved).weeklyKeyEvents || 'Wednesday US CPI High-Impact Release';
     } catch {}
-    return 'Wednesday US CPI (15:30 EAT)';
+    return 'Wednesday US CPI High-Impact Release';
   });
   const [weeklyNotes, setWeeklyNotes] = useState<string>(() => {
     try {
       const saved = localStorage.getItem('pivotfx_weekly_gameplan');
-      if (saved) return JSON.parse(saved).weeklyNotes || 'Track Asian Range boundaries (03:00–10:00 EAT) for London Open Judas Swing confirmation.';
+      if (saved) return JSON.parse(saved).weeklyNotes || 'Track Asian Range boundaries for London Open sweep confirmation before entering pullbacks.';
     } catch {}
-    return 'Track Asian Range boundaries (03:00–10:00 EAT) for London Open Judas Swing confirmation.';
+    return 'Track Asian Range boundaries for London Open sweep confirmation before entering pullbacks.';
   });
   const [savedNotice, setSavedNotice] = useState<boolean>(false);
 
@@ -115,79 +125,119 @@ export const LivePulseInteractiveTools: React.FC = () => {
     } catch {}
   };
 
-  // Unified Nairobi EAT Clock matching global session engine
+  // Global timezone-synced clock matching session engine (with tab-visibility guard)
   useEffect(() => {
-    const updateTime = () => {
-      const now = new Date();
-      const timeStr = now.toLocaleTimeString('en-GB', {
-        timeZone: 'Africa/Nairobi',
+    const fmtUtcHm = (utcHour: number, utcMin: number, tz: string) => {
+      const ref = Date.UTC(2026, 0, 7, utcHour, utcMin, 0);
+      return new Date(ref).toLocaleTimeString('en-GB', {
+        timeZone: tz,
         hour: '2-digit',
         minute: '2-digit',
-        second: '2-digit',
+        hour12: false,
       });
-      setEatTime(timeStr);
+    };
 
-      const eatHour = parseInt(
-        now.toLocaleTimeString('en-GB', { timeZone: 'Africa/Nairobi', hour: '2-digit', hour12: false }),
-        10
-      );
-      const eatMins = parseInt(
-        now.toLocaleTimeString('en-GB', { timeZone: 'Africa/Nairobi', minute: '2-digit', hour12: false }),
-        10
-      );
-      const totalMins = eatHour * 60 + eatMins;
+    const updateTime = () => {
+      const now = new Date();
+      const tz = getActiveTimezone();
+      setActiveTzLabel(tz.shortLabel);
+      setActiveTzFull(tz.label);
+      setDisplayTime(formatTimeInUserTz(now.getTime(), true));
 
-      if (totalMins >= 600 && totalMins < 780) {
+      const span = (sh: number, sm: number, eh: number, em: number) =>
+        `${fmtUtcHm(sh, sm, tz.timeZone)} – ${fmtUtcHm(eh, em, tz.timeZone)} ${tz.shortLabel}`;
+
+      const rows = [
+        {
+          id: 'tokyo',
+          label: 'Tokyo Asian Range',
+          window: span(0, 0, 7, 0),
+          cls: 'border-slate-800',
+          textCls: 'text-cyan-300',
+        },
+        {
+          id: 'london',
+          label: 'London Open Killzone',
+          window: span(7, 0, 10, 0),
+          cls: 'border-emerald-500/35',
+          textCls: 'text-[#00C261]',
+          bold: true,
+        },
+        {
+          id: 'lull',
+          label: 'London Midday Consolidation',
+          window: span(10, 0, 12, 30),
+          cls: 'border-amber-500/30',
+          textCls: 'text-amber-300',
+        },
+        {
+          id: 'overlap',
+          label: 'London / NY Peak Overlap',
+          window: `${span(12, 30, 16, 30)} (Peak)`,
+          cls: 'border-emerald-500/45',
+          textCls: 'text-[#00C261]',
+          bold: true,
+        },
+        {
+          id: 'rollover',
+          label: 'Daily Rollover Dead Zone',
+          window: `${span(19, 0, 0, 0)} (Closed)`,
+          cls: 'border-red-500/35',
+          textCls: 'text-red-400',
+        },
+      ];
+      setScheduleRows(rows);
+
+      // Canonical UTC minute of day for session state
+      const totalUtcMins = now.getUTCHours() * 60 + now.getUTCMinutes();
+
+      if (totalUtcMins >= 7 * 60 && totalUtcMins < 10 * 60) {
         setActiveSession({
-          name: 'London Open Session (10:00–13:00 EAT)',
+          name: `London Open Session (${span(7, 0, 10, 0)})`,
           status: 'OPEN',
           desc: 'Primary institutional expansion window. High volume for EUR/USD, GBP/USD, and Gold.'
         });
-      } else if (totalMins >= 930 && totalMins < 1170) {
+      } else if (totalUtcMins >= 12 * 60 + 30 && totalUtcMins < 16 * 60 + 30) {
         setActiveSession({
-          name: 'London / New York Peak Overlap (15:30–19:30 EAT)',
+          name: `London / NY Peak Overlap (${span(12, 30, 16, 30)})`,
           status: 'OPEN',
           desc: 'Highest daily institutional volume. Optimal execution window across all major pairs.'
         });
-      } else if (totalMins >= 780 && totalMins < 930) {
+      } else if (totalUtcMins >= 10 * 60 && totalUtcMins < 12 * 60 + 30) {
         setActiveSession({
-          name: 'London Midday Lull (13:00–15:30 EAT)',
+          name: `London Midday Lull (${span(10, 0, 12, 30)})`,
           status: 'PREP',
-          desc: 'Pre-New York consolidation. Prepare levels ahead of the 15:30 EAT overlap open.'
+          desc: `Pre-New York consolidation. Prepare levels ahead of the ${fmtUtcHm(12, 30, tz.timeZone)} ${tz.shortLabel} overlap open.`
         });
-      } else if (totalMins >= 180 && totalMins < 600) {
+      } else if (totalUtcMins >= 0 && totalUtcMins < 7 * 60) {
         setActiveSession({
-          name: 'Tokyo Asian Range (03:00–10:00 EAT)',
+          name: `Tokyo Asian Range (${span(0, 0, 7, 0)})`,
           status: 'OPEN',
           desc: 'Structured accumulation range. Clean setups on JPY and AUD pairs.'
         });
-      } else if (totalMins >= 1170 && totalMins < 1320) {
+      } else if (totalUtcMins >= 16 * 60 + 30 && totalUtcMins < 19 * 60) {
         setActiveSession({
-          name: 'New York Afternoon Session (19:30–22:00 EAT)',
+          name: `New York Afternoon Session (${span(16, 30, 19, 0)})`,
           status: 'PREP',
           desc: 'Selective post-overlap execution. Avoid overextending near close.'
         });
       } else {
         setActiveSession({
-          name: 'Global Rollover Dead Zone (22:00–03:00 EAT)',
+          name: `Global Rollover Dead Zone (${span(19, 0, 0, 0)})`,
           status: 'CLOSED',
-          desc: 'Low liquidity & elevated spreads. Stand aside until Tokyo opens at 03:00 EAT.'
+          desc: `Low liquidity & elevated spreads. Stand aside until Tokyo opens at ${fmtUtcHm(0, 0, tz.timeZone)} ${tz.shortLabel}.`
         });
       }
 
       const targets = [
-        { name: 'Tokyo Session Open (03:00 EAT)', minuteMark: 3 * 60 },
-        { name: 'London Session Open (10:00 EAT)', minuteMark: 10 * 60 },
-        { name: 'NY Overlap Open (15:30 EAT)', minuteMark: 15 * 60 + 30 },
-        { name: 'Rollover Pause (22:00 EAT)', minuteMark: 22 * 60 }
+        { name: `London Open (${fmtUtcHm(7, 0, tz.timeZone)} ${tz.shortLabel})`, minuteMark: 7 * 60 },
+        { name: `NY Overlap Open (${fmtUtcHm(12, 30, tz.timeZone)} ${tz.shortLabel})`, minuteMark: 12 * 60 + 30 },
+        { name: `Rollover Pause (${fmtUtcHm(19, 0, tz.timeZone)} ${tz.shortLabel})`, minuteMark: 19 * 60 },
+        { name: `Tokyo Open (${fmtUtcHm(0, 0, tz.timeZone)} ${tz.shortLabel})`, minuteMark: 24 * 60 },
       ];
 
-      let nextTarget = targets.find((t) => t.minuteMark > totalMins);
-      if (!nextTarget) {
-        nextTarget = { name: 'Tokyo Session Open (03:00 EAT)', minuteMark: 24 * 60 + 3 * 60 };
-      }
-
-      const diffTotalSecs = (nextTarget.minuteMark - totalMins) * 60 - now.getSeconds();
+      let nextTarget = targets.find((t) => t.minuteMark > totalUtcMins) || targets[3];
+      const diffTotalSecs = (nextTarget.minuteMark - totalUtcMins) * 60 - now.getUTCSeconds();
       const safeSecs = Math.max(0, diffTotalSecs);
       const hours = Math.floor(safeSecs / 3600);
       const mins = Math.floor((safeSecs % 3600) / 60);
@@ -199,8 +249,14 @@ export const LivePulseInteractiveTools: React.FC = () => {
     };
 
     updateTime();
-    const interval = setInterval(updateTime, 1000);
-    return () => clearInterval(interval);
+    const unsubTz = subscribeTimezoneChange(updateTime);
+    const interval = setInterval(() => {
+      if (!document.hidden) updateTime();
+    }, 1000);
+    return () => {
+      unsubTz();
+      clearInterval(interval);
+    };
   }, []);
 
   const handleGenerateBias = () => {
@@ -210,7 +266,7 @@ export const LivePulseInteractiveTools: React.FC = () => {
     const isBull = htfTrend === 'bullish' && dxyState !== 'bullish_breakout';
     const verdict = isBull ? 'BULLISH EXPANSION (BUY PLAN)' : 'BEARISH DISTRIBUTION (SELL PLAN)';
 
-    const card = `PIVOTFX LIVE BRIEFING · ${biasPair} (${eatTime} EAT)
+    const card = `PIVOTFX LIVE BRIEFING · ${biasPair} (${displayTime})
 -----------------------------------------------------
 Operational Bias: ${verdict}
 Live Spot Quote:  ${match ? match.price : 'Live'} (${timing.windowBadgeShort})
@@ -237,13 +293,13 @@ ${liveNote}
         <div className="space-y-1">
           <div className="flex items-center gap-2 text-xs font-mono text-[#D4AF37] font-bold">
             <Activity className="w-3.5 h-3.5" />
-            <span>Nairobi EAT Session Clock · Live Intermarket Planning</span>
+            <span>Global Session Clock · {activeTzLabel} Synced</span>
           </div>
           <h3 className="text-xl sm:text-2xl font-black text-white">
             Session Timing &amp; Daily Trade Plan Studio
           </h3>
           <p className="text-xs text-slate-400">
-            Track exact Nairobi (UTC+3) market open/close countdowns, live pair liquidity levels, and real-time trade plans.
+            Track exact {activeTzFull} market open/close countdowns, live pair liquidity levels, and real-time trade plans.
           </p>
         </div>
 
@@ -286,10 +342,10 @@ ${liveNote}
             <div className="p-6 rounded-2xl bg-slate-950 border border-slate-800 flex flex-col justify-between space-y-4 text-center">
               <div className="space-y-2">
                 <span className="text-xs font-mono text-slate-400 uppercase tracking-wider block">
-                  Nairobi Local Time (EAT · UTC+3)
+                  Active Desk Time ({activeTzFull})
                 </span>
                 <div className="text-4xl sm:text-5xl font-black font-mono text-white tracking-wider">
-                  {eatTime} EAT
+                  {displayTime}
                 </div>
                 <div
                   className={`text-xs font-mono font-bold ${
@@ -333,31 +389,22 @@ ${liveNote}
 
             <div className="p-6 rounded-2xl bg-slate-900/80 border border-slate-800 space-y-4">
               <div className="flex items-center justify-between border-b border-slate-800 pb-2 text-xs font-mono">
-                <span className="text-[#D4AF37] font-bold">Unified Nairobi Session Schedule</span>
-                <span className="text-slate-400">UTC+3 East Africa Time</span>
+                <span className="text-[#D4AF37] font-bold">Global Session Schedule</span>
+                <span className="text-slate-400">{activeTzLabel}</span>
               </div>
 
               <div className="space-y-2.5 text-xs font-mono">
-                <div className="flex items-center justify-between p-2.5 rounded-xl bg-slate-950 border border-slate-800">
-                  <span className="text-slate-200 font-semibold">Tokyo Asian Range</span>
-                  <span className="text-cyan-300 font-bold">03:00 – 10:00 EAT</span>
-                </div>
-                <div className="flex items-center justify-between p-2.5 rounded-xl bg-slate-950 border border-emerald-500/35">
-                  <span className="text-white font-bold">London Open Killzone</span>
-                  <span className="text-[#00C261] font-bold">10:00 – 13:00 EAT</span>
-                </div>
-                <div className="flex items-center justify-between p-2.5 rounded-xl bg-slate-950 border border-amber-500/30">
-                  <span className="text-slate-200 font-semibold">London Midday Consolidation</span>
-                  <span className="text-amber-300 font-bold">13:00 – 15:30 EAT</span>
-                </div>
-                <div className="flex items-center justify-between p-2.5 rounded-xl bg-slate-950 border border-emerald-500/45">
-                  <span className="text-white font-bold">London / NY Peak Overlap</span>
-                  <span className="text-[#00C261] font-bold">15:30 – 19:30 EAT (Peak)</span>
-                </div>
-                <div className="flex items-center justify-between p-2.5 rounded-xl bg-slate-950 border border-red-500/35">
-                  <span className="text-slate-300">Daily Rollover Dead Zone</span>
-                  <span className="text-red-400 font-bold">22:00 – 03:00 EAT (Closed)</span>
-                </div>
+                {scheduleRows.map((row) => (
+                  <div
+                    key={row.id}
+                    className={`flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-950 border ${row.cls}`}
+                  >
+                    <span className={row.bold ? 'text-white font-bold' : 'text-slate-200 font-semibold'}>
+                      {row.label}
+                    </span>
+                    <span className={`${row.textCls} font-bold whitespace-nowrap`}>{row.window}</span>
+                  </div>
+                ))}
               </div>
             </div>
           </div>
@@ -468,7 +515,7 @@ ${liveNote}
                   className="w-full p-2.5 rounded-xl bg-slate-900 border border-slate-800 text-xs text-white font-mono focus:border-[#D4AF37] outline-none"
                 >
                   <option value="none_minor">Normal Technical Session</option>
-                  <option value="cpi_nfp">US CPI / NFP Release (15:30 EAT)</option>
+                  <option value="cpi_nfp">US CPI / NFP High-Impact Release</option>
                   <option value="central_bank">Central Bank Rate Decision</option>
                 </select>
               </div>

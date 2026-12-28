@@ -365,8 +365,13 @@ export const EatSessionPlaybookMatrix: React.FC = React.memo(() => {
         (ev) => ev.status === 'ACTIVE_NOW' || (ev.status === 'IMMINENT' && ev.minutesUntil <= 45)
       )
     : undefined;
+  const urgentNewsTimeLabel = urgentNews
+    ? urgentNews.timestampMs
+      ? formatTimeInUserTz(urgentNews.timestampMs, false)
+      : urgentNews.timeEAT
+    : '';
   const activeNewsAlertText = urgentNews
-    ? `News alert: ${urgentNews.name} (${urgentNews.currency}) at ${urgentNews.timeEAT}`
+    ? `News alert: ${urgentNews.name} (${urgentNews.currency}) at ${urgentNewsTimeLabel}`
     : null;
 
   const gbpTiming = evaluatePairKenyaTiming('GBP/USD', now);
@@ -377,12 +382,14 @@ export const EatSessionPlaybookMatrix: React.FC = React.memo(() => {
   const marketByPair = new Map<CurrencyPair, MarketScanData>();
   liveMarkets.forEach((m) => marketByPair.set(m.pair, m));
 
+  const sunReopenUtcMs = Date.UTC(2026, 0, 4, 20, 55, 0); // 20:55 UTC = 23:55 EAT
+  const sunReopenLabel = formatTimeInUserTz(sunReopenUtcMs, false);
   const liveAdvisoryLine = isWeekendClosed
-    ? 'Weekend closure — FX, Gold & Indices reopen Sunday 23:55 EAT. BTC/USD and ETH/USD remain live.'
+    ? `Weekend closure — FX, Gold & Indices reopen Sunday ${sunReopenLabel}. BTC/USD and ETH/USD remain live.`
     : urgentNews
     ? `${urgentNews.name} (${urgentNews.currency}) ${
         urgentNews.minutesUntil <= 0 ? 'active now' : `in ${urgentNews.minutesUntil}m`
-      } (${urgentNews.timeEAT}) — pause market entries until spike volatility settles.`
+      } (${urgentNewsTimeLabel}) — pause market entries until spike volatility settles.`
     : gbpTiming.windowStatusCode === 'OPEN' && !gbpTiming.isEarlySettlePhase && !gbpTiming.isClosingPhase
     ? `London/NY institutional window active · Closes in ${gbpTiming.countdownFormatted} · ${macro.riskRegime} (DXY ${
         macro.dxyPressurePct >= 0 ? `+${macro.dxyPressurePct}%` : `${macro.dxyPressurePct}%`

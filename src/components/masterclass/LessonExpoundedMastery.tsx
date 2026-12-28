@@ -1,28 +1,17 @@
-import React, { useState, useEffect, useMemo } from 'react';
-import { PillarLesson, PillarData, CurrencyPair, Timeframe } from '../../types';
+import React, { useEffect, useMemo, useState } from 'react';
+import { PillarLesson, PillarData, CurrencyPair } from '../../types';
+import { getPairSpecs, globalLiveStream } from '../../utils/liveMarketEngine';
 import {
-  computeRealChartTradeParams,
-  INITIAL_MARKETS_DATA,
-  globalLiveStream,
-  GlobalStreamState,
-  positionRiskStore,
-  getTradingViewExternalUrl,
-} from '../../utils/liveMarketEngine';
-import {
+  AlertTriangle,
+  Calculator,
+  Check,
   CheckCircle2,
+  Copy,
+  GraduationCap,
+  HelpCircle,
+  LineChart,
   ShieldCheck,
   Target,
-  AlertTriangle,
-  Cpu,
-  Copy,
-  Check,
-  HelpCircle,
-  ExternalLink,
-  BookOpen,
-  RefreshCw,
-  SlidersHorizontal,
-  LineChart,
-  GraduationCap,
 } from 'lucide-react';
 
 interface LessonExpoundedMasteryProps {
@@ -37,20 +26,404 @@ interface LessonQuizItem {
   explanation: string;
 }
 
+interface ExampleDefaults {
+  pair: CurrencyPair;
+  direction: 'BUY' | 'SELL';
+  entry: number;
+  sl: number;
+  tp: number;
+  riskUsd: number;
+  zeroAnalogy: string;
+  zeroCoreTakeaway: string;
+  retailTrap: string;
+  institutionalEdge: string;
+  quizzes: LessonQuizItem[];
+}
+
+function buildLessonDefaults(lesson: PillarLesson): ExampleDefaults {
+  const id = lesson.id.toLowerCase();
+  const txt = `${lesson.title} ${lesson.summary} ${lesson.concept}`.toLowerCase();
+
+  if (id === 'fx-01' || (txt.includes('bid') && txt.includes('ask') && txt.includes('base'))) {
+    return {
+      pair: 'EUR/USD',
+      direction: 'BUY',
+      entry: 1.1267,
+      sl: 1.1247,
+      tp: 1.1337,
+      riskUsd: 2,
+      zeroAnalogy:
+        'Forex works like exchanging money at an airport or bank: currencies always come in pairs. When you buy EUR/USD, you are betting the Euro gains value against the US Dollar.',
+      zeroCoreTakeaway:
+        'Every 0.0001 move on EUR/USD is 1 pip. Always check the Bid/Ask spread before entering so you start the trade cleanly.',
+      retailTrap:
+        'Opening trades without checking the spread first, or thinking a single currency moves alone without checking the second currency in the pair.',
+      institutionalEdge:
+        'Always trade liquid major pairs (EUR/USD, GBP/USD) with tight spreads (<1.5 pips) and calculate exact pip risk before clicking Buy or Sell.',
+      quizzes: [
+        {
+          question: 'When you BUY EUR/USD at 1.12670 (Bid) / 1.12682 (Ask), which price fills your order?',
+          options: [
+            'The Ask price (1.12682), and the 1.2-pip gap is the spread cost.',
+            'The Bid price (1.12670) with zero spread.',
+            'Whichever price is lowest during the next hour.',
+          ],
+          correctIndex: 0,
+          explanation: 'Buy orders always execute at the Ask price, while Sell orders execute at the Bid price. The difference is the spread.',
+        },
+        {
+          question: 'If EUR/USD rises from 1.12670 to 1.13370 on a 0.01 micro lot ($0.10/pip), what is your profit?',
+          options: ['+$0.70', '+$7.00 (70 pips × $0.10)', '+$70.00'],
+          correctIndex: 1,
+          explanation: '1.13370 − 1.12670 = 0.00700 = 70 pips. On a 0.01 micro lot ($0.10 per pip), 70 pips equals +$7.00.',
+        },
+      ],
+    };
+  }
+
+  if (id === 'fx-02' || txt.includes('central bank') || txt.includes('interbank')) {
+    return {
+      pair: 'USD/JPY',
+      direction: 'SELL',
+      entry: 159.55,
+      sl: 160.35,
+      tp: 156.50,
+      riskUsd: 5,
+      zeroAnalogy:
+        'Retail traders are small fishing boats in an ocean moved by giant cargo ships (Central Banks and Tier-1 Banks). You survive by sailing with the big tide, never blocking it.',
+      zeroCoreTakeaway:
+        'Respect central bank interest-rate announcements and intervention zones — never fight a 100+ pip institutional impulse.',
+      retailTrap:
+        'Trying to pick the exact top or bottom against a central bank announcement with oversized leverage.',
+      institutionalEdge:
+        'Check high-impact central bank dates before trading, step aside during rate releases, and use hard stop losses every single time.',
+      quizzes: [
+        {
+          question: 'Roughly what share of daily forex volume comes from individual retail traders?',
+          options: ['Less than 6% — banks and central banks dominate volume.', 'About 50%.', 'Over 80%.'],
+          correctIndex: 0,
+          explanation: 'Central banks, Tier-1 investment banks, and hedge funds create the real price waves; retail flow is a small fraction.',
+        },
+        {
+          question: 'What is the safest habit around major central bank rate decisions (FOMC, ECB, BOJ)?',
+          options: [
+            'Double your lot size right before the announcement.',
+            'Stay flat 15 minutes before and after until direction and spreads normalize.',
+            'Remove your stop loss temporarily.',
+          ],
+          correctIndex: 1,
+          explanation: 'Avoiding the initial announcement whipsaw protects your account from widened spreads and violent reversals.',
+        },
+      ],
+    };
+  }
+
+  if (id === 'fx-03' || txt.includes('market structure') || txt.includes('higher high') || txt.includes('choch')) {
+    return {
+      pair: 'GBP/USD',
+      direction: 'SELL',
+      entry: 1.2780,
+      sl: 1.2855,
+      tp: 1.2600,
+      riskUsd: 5,
+      zeroAnalogy:
+        'Market structure is like a staircase. Walking UP creates Higher Highs and Higher Lows. The moment price breaks DOWN below the last step (Higher Low), that staircase has turned downward.',
+      zeroCoreTakeaway:
+        'Label swings clearly (HH, HL, LH, LL). A candle CLOSE beyond the last Higher Low signals a Change of Character (CHoCH) — stop buying and wait for a sell retest.',
+      retailTrap:
+        'Buying aggressively just because price dropped and "looks cheap", even after a clear H4 Break of Structure downward.',
+      institutionalEdge:
+        'Match your lower-timeframe entry (M15) to the higher-timeframe staircase (H1/H4) and wait for a clean close + retest.',
+      quizzes: [
+        {
+          question: 'In a healthy uptrend, what defines the staircase sequence?',
+          options: [
+            'Lower Highs (LH) and Lower Lows (LL).',
+            'Higher Highs (HH) and Higher Lows (HL).',
+            'Random equal tops and bottoms.',
+          ],
+          correctIndex: 1,
+          explanation: 'As long as buyers keep defending Higher Lows and printing Higher Highs, demand controls the trend.',
+        },
+        {
+          question: 'GBP/USD rallies from 1.2600 to 1.2850, forms a double top, then CLOSES below its last H4 Higher Low at 1.2780. What happened?',
+          options: [
+            'A Change of Character (CHoCH) warning of a bearish shift.',
+            'Proof that price will immediately shoot to 1.3200.',
+            'Nothing — wicks and closes never matter.',
+          ],
+          correctIndex: 0,
+          explanation: 'Closing below the prior Higher Low breaks the uptrend sequence, shifting control toward sellers.',
+        },
+      ],
+    };
+  }
+
+  if (id === 'fx-06' || txt.includes('buy limit') || txt.includes('pending order') || txt.includes('mt4') || txt.includes('mt5')) {
+    return {
+      pair: 'XAU/USD',
+      direction: 'BUY',
+      entry: 3950.5,
+      sl: 3944.0,
+      tp: 3968.0,
+      riskUsd: 6.5,
+      zeroAnalogy:
+        'A Market Order is buying groceries right now at the shelf price. A Limit Order is leaving a note: "Call me only if the price drops to my bargain level."',
+      zeroCoreTakeaway:
+        'For BUY orders, SL must sit BELOW Entry and TP ABOVE Entry. For SELL orders, SL sits ABOVE Entry and TP BELOW Entry.',
+      retailTrap:
+        'Chasing fast candles with Market orders after price already moved away from support, creating terrible Stop Loss distance.',
+      institutionalEdge:
+        'Set calm Buy/Sell Limit orders at planned levels with predefined SL & TP so you never panic-click.',
+      quizzes: [
+        {
+          question: 'You want to BUY Gold at $3,950.50 while it is currently trading higher at $3,956.00. Which order type fits?',
+          options: ['Buy Stop', 'Buy Limit', 'Sell Limit'],
+          correctIndex: 1,
+          explanation: 'A Buy Limit waits for price to drop BELOW the current market price to buy at a discount.',
+        },
+        {
+          question: 'Which price geometry is valid for a BUY order?',
+          options: ['SL < Entry < TP', 'TP < Entry < SL', 'SL = TP'],
+          correctIndex: 0,
+          explanation: 'A BUY profits as price rises, so Stop Loss sits below Entry and Take Profit sits above Entry.',
+        },
+      ],
+    };
+  }
+
+  if (id === 'fx-08' || id.startsWith('rm-') || (txt.includes('lot') && txt.includes('pip')) || txt.includes('position siz')) {
+    return {
+      pair: 'GBP/USD',
+      direction: 'BUY',
+      entry: 1.2720,
+      sl: 1.2700,
+      tp: 1.2760,
+      riskUsd: 2,
+      zeroAnalogy:
+        'Position sizing is your seatbelt. Even skilled drivers hit unexpected storms — capping each loss at 1% means 5 losses in a row still leave 95% of your account alive.',
+      zeroCoreTakeaway:
+        'Core Formula: Lot Size = Max Dollar Risk ÷ (SL Pips × Pip Value). Always calculate BEFORE clicking Buy or Sell.',
+      retailTrap:
+        'Using the exact same big lot size on every trade regardless of how wide the Stop Loss is, or doubling lots to win back a loss.',
+      institutionalEdge:
+        'Fix dollar risk first (e.g., $2 on a $200 account), then adjust lot size down whenever the Stop Loss needs more room.',
+      quizzes: [
+        {
+          question: 'On a $200 account risking $2.00 (1%) with a 20-pip Stop Loss on GBP/USD ($10/pip per standard lot), what lot size is correct?',
+          options: ['0.10 Mini Lot ($20 risk)', '0.01 Micro Lot ($2 risk)', '1.00 Standard Lot ($200 risk)'],
+          correctIndex: 1,
+          explanation: '$2 ÷ (20 pips × $10/pip) = 0.01 micro lot. If stopped out, you lose exactly $2 (1%).',
+        },
+        {
+          question: 'If price moves near your Stop Loss, what should you do?',
+          options: [
+            'Widen the Stop Loss so it does not trigger.',
+            'Let your planned Stop Loss protect you — never widen risk mid-trade.',
+            'Add a second bigger trade in the same direction.',
+          ],
+          correctIndex: 1,
+          explanation: 'Widening a stop breaks your risk math and turns small controlled losses into account-blowing drawdowns.',
+        },
+      ],
+    };
+  }
+
+  if (txt.includes('fvg') || txt.includes('fair value') || txt.includes('order block') || txt.includes('imbalance')) {
+    return {
+      pair: 'GBP/USD',
+      direction: 'BUY',
+      entry: 1.2833,
+      sl: 1.2805,
+      tp: 1.2915,
+      riskUsd: 2.8,
+      zeroAnalogy:
+        'Think of a Fair Value Gap like a truck driving so fast through wet paint that it leaves unpainted gaps behind. Price often dips back to fill that gap before continuing.',
+      zeroCoreTakeaway:
+        'Mark the 3-candle gap between Candle 1’s high and Candle 3’s low. The 50% midpoint (Consequent Encroachment) is your clean pullback focus.',
+      retailTrap:
+        'Jumping into Candle 2 at the very top of a huge move right before price pulls back to fill the gap.',
+      institutionalEdge:
+        'Wait patiently for price to retrace into the 50% midpoint of the FVG with a rejection wick and place SL cleanly beyond Candle 1.',
+      quizzes: [
+        {
+          question: 'On a bullish 3-candle Fair Value Gap (FVG), what marks the exact gap zone?',
+          options: [
+            'Between Candle 1 High and Candle 3 Low.',
+            'Between Candle 1 Low and Candle 3 High.',
+            'The shadow of a single candle only.',
+          ],
+          correctIndex: 0,
+          explanation: 'In a fast upward move, Candle 2 leaps so far that Candle 1’s high and Candle 3’s low never overlap — leaving an imbalance zone.',
+        },
+        {
+          question: 'What is Consequent Encroachment (C.E.)?',
+          options: [
+            'The 50% midpoint of the Fair Value Gap.',
+            'A broker fee charged overnight.',
+            'The moving average crossover.',
+          ],
+          correctIndex: 0,
+          explanation: 'Institutions frequently respect the 50% midpoint of an imbalance as a high-precision reaction level.',
+        },
+      ],
+    };
+  }
+
+  if (txt.includes('sweep') || txt.includes('liquidity') || txt.includes('session') || txt.includes('judas')) {
+    return {
+      pair: 'EUR/USD',
+      direction: 'SELL',
+      entry: 1.1277,
+      sl: 1.1304,
+      tp: 1.1207,
+      riskUsd: 2.7,
+      zeroAnalogy:
+        'Big players need lots of sellers to close huge buy orders. Obvious Equal Highs act like magnets packed with stop losses — price often pokes just past them first before reversing.',
+      zeroCoreTakeaway:
+        'Wait for the spike past the obvious high/low to CLOSE back inside the range before trading in the opposite direction.',
+      retailTrap:
+        'Buying every tiny breakout above obvious Equal Highs during the first 30 minutes of London Open.',
+      institutionalEdge:
+        'Let the fakeout wick grab liquidity, confirm with a displacement close back inside, and park your SL past the sweep tip.',
+      quizzes: [
+        {
+          question: 'Why do Equal Highs or Asian session highs often get spiked by a wick and then reverse?',
+          options: [
+            'Because clusters of retail stop-loss orders sit right above them, creating liquidity for big orders.',
+            'Because charts are broken at London Open.',
+            'Because spreads always freeze.',
+          ],
+          correctIndex: 0,
+          explanation: 'Sweeping those resting buy stops gives larger desks the opposite flow they need to enter shorts cleanly.',
+        },
+        {
+          question: 'What confirms a sweep reversal instead of a genuine breakout?',
+          options: [
+            'Price closes decisively back INSIDE the prior range with a strong opposing candle.',
+            'Price stays flat above the high.',
+            'No candles close at all.',
+          ],
+          correctIndex: 0,
+          explanation: 'A wick above followed by a strong close back inside confirms trapped breakout buyers.',
+        },
+      ],
+    };
+  }
+
+  if (txt.includes('cpi') || txt.includes('nfp') || txt.includes('news') || id.startsWith('news-')) {
+    return {
+      pair: 'XAU/USD',
+      direction: 'SELL',
+      entry: 3944.0,
+      sl: 3955.0,
+      tp: 3912.0,
+      riskUsd: 11,
+      zeroAnalogy:
+        'Trading the exact second high-impact news drops is like jumping onto a speeding train in the dark. Step back 15 minutes until the doors open and the direction is clear.',
+      zeroCoreTakeaway:
+        'Never trade inside the -15m to +15m high-impact news window. Let the whipsaw clear both sides and trade the calm post-news retest.',
+      retailTrap:
+        'Placing tight stop losses seconds before CPI or NFP and getting stopped out by widened spreads on BOTH directions.',
+      institutionalEdge:
+        'Mark the pre-news range, wait 15 minutes for spreads to normalize, and enter only if a clean break-and-retest forms.',
+      quizzes: [
+        {
+          question: 'Why do both early buyers AND early sellers often lose during the first minute of CPI/NFP?',
+          options: [
+            'Rapid two-way whipsaw spikes and wide broker spreads trigger stops on both sides.',
+            'The market stops moving completely.',
+            'Profit targets automatically vanish.',
+          ],
+          correctIndex: 0,
+          explanation: 'Initial release candles frequently sweep both highs and lows within seconds before picking the real direction.',
+        },
+        {
+          question: 'When is it calmer to evaluate a setup after a red-folder release?',
+          options: [
+            '5 seconds before the clock hits zero.',
+            'After ~15 minutes once spreads normalize and a directional close + retest appears.',
+            'Never check the calendar at all.',
+          ],
+          correctIndex: 1,
+          explanation: 'Waiting 15 minutes removes gambling spikes and restores clean chart structure.',
+        },
+      ],
+    };
+  }
+
+  // Fallback matched nicely to any other lesson
+  const pair: CurrencyPair = txt.includes('xau') || txt.includes('gold')
+    ? 'XAU/USD'
+    : txt.includes('gbp')
+    ? 'GBP/USD'
+    : txt.includes('jpy')
+    ? 'USD/JPY'
+    : 'EUR/USD';
+  const entry = pair === 'XAU/USD' ? 3950.5 : pair === 'USD/JPY' ? 156.2 : pair === 'GBP/USD' ? 1.272 : 1.1267;
+  const sl = pair === 'XAU/USD' ? 3944.0 : pair === 'USD/JPY' ? 155.8 : pair === 'GBP/USD' ? 1.27 : 1.1251;
+  const tp = pair === 'XAU/USD' ? 3968.0 : pair === 'USD/JPY' ? 157.0 : pair === 'GBP/USD' ? 1.276 : 1.1319;
+
+  return {
+    pair,
+    direction: 'BUY',
+    entry,
+    sl,
+    tp,
+    riskUsd: pair === 'XAU/USD' ? 6.5 : 2,
+    zeroAnalogy:
+      'Think of every trade like a business expense: you decide the exact maximum cost (Stop Loss) before stepping in, and only take deals where the potential upside beats the cost by at least 2x.',
+    zeroCoreTakeaway:
+      'Follow one simple sequence every time: Direction first, clean Entry level second, fixed Stop Loss + lot size third, Take Profit target fourth.',
+    retailTrap:
+      'Entering randomly because a candle looks exciting, then guessing where to exit once money is already on the line.',
+    institutionalEdge:
+      'Plan Entry, Stop Loss, Lot Size, and Take Profit on a calm checklist before opening any position.',
+    quizzes: [
+      {
+        question: 'Before pressing BUY or SELL on any setup, which four numbers must already be decided?',
+        options: [
+          'Entry price, Stop Loss, Lot Size (max risk), and Take Profit target.',
+          'Only the lot size — decide everything else later.',
+          'Only the Take Profit target.',
+        ],
+        correctIndex: 0,
+        explanation: 'Knowing all four numbers up front removes emotional guessing and caps your worst-case loss.',
+      },
+      {
+        question: 'What minimum Risk-to-Reward ratio keeps losing trades easily recoverable over time?',
+        options: ['1 : 0.2 (risk $10 to make $2)', '1 : 2 or higher (risk $2 to make $4+)', 'No target at all'],
+        correctIndex: 1,
+        explanation: 'At 1:2 R:R, winning even 4 out of 10 trades still leaves you profitable.',
+      },
+    ],
+  };
+}
+
 export const LessonExpoundedMastery: React.FC<LessonExpoundedMasteryProps> = ({
   lesson,
   pillar,
 }) => {
+  const defaults = useMemo(() => buildLessonDefaults(lesson), [lesson]);
+  const specs = useMemo(() => getPairSpecs(defaults.pair), [defaults.pair]);
+
+  // Static Practice Calculator (no live ticks — learner experiments calmly)
+  const [entryVal, setEntryVal] = useState<string>(String(defaults.entry));
+  const [slVal, setSlVal] = useState<string>(String(defaults.sl));
+  const [tpVal, setTpVal] = useState<string>(String(defaults.tp));
+  const [riskVal, setRiskVal] = useState<string>(String(defaults.riskUsd));
   const [copiedTicket, setCopiedTicket] = useState<boolean>(false);
-  const [streamState, setStreamState] = useState<GlobalStreamState>(() => globalLiveStream.getState());
   const [quizAnswers, setQuizAnswers] = useState<Record<number, number>>({});
 
   useEffect(() => {
-    const unsub = globalLiveStream.subscribe((next) => setStreamState(next));
-    return () => unsub();
-  }, []);
+    setEntryVal(String(defaults.entry));
+    setSlVal(String(defaults.sl));
+    setTpVal(String(defaults.tp));
+    setRiskVal(String(defaults.riskUsd));
+    setQuizAnswers({});
+  }, [lesson.id, defaults]);
 
-  // Store student checklist status in localStorage
+  // Checklist saved in localStorage
   const storageKey = `pivotfx_checklist_${pillar.id}_${lesson.id}`;
   const [checkedItems, setCheckedItems] = useState<number[]>(() => {
     try {
@@ -65,658 +438,230 @@ export const LessonExpoundedMastery: React.FC<LessonExpoundedMasteryProps> = ({
     try {
       localStorage.setItem(storageKey, JSON.stringify(checkedItems));
     } catch {
-      // Ignore storage quota errors
+      // ignore storage errors
     }
   }, [checkedItems, storageKey]);
 
-  const toggleCheck = (index: number) => {
-    if (checkedItems.includes(index)) {
-      setCheckedItems(checkedItems.filter((i) => i !== index));
-    } else {
-      setCheckedItems([...checkedItems, index]);
-    }
+  const toggleCheck = (idx: number) => {
+    setCheckedItems((prev) =>
+      prev.includes(idx) ? prev.filter((i) => i !== idx) : [...prev, idx]
+    );
   };
 
-  // Determine lesson-specific pair, Zero-to-Hero analogy, traps, and 2-question mastery quiz
-  const expounded = useMemo(() => {
-    const num = lesson.number;
-    const titleLower = lesson.title.toLowerCase();
-    const conceptLower = lesson.concept.toLowerCase();
-    const combined = `${titleLower} ${conceptLower} ${(lesson.realWorldExample?.pair || '').toLowerCase()}`;
-
-    let pair: CurrencyPair = 'EUR/USD';
-    let displayPair = lesson.realWorldExample?.pair || 'EUR/USD (Fiber)';
-    let timeframe: Timeframe = 'M15';
-    let session = 'London Open (10:00 AM EAT)';
-    let zeroAnalogy =
-      'Think of currency exchange at the airport or bank: when one currency strengthens while the other weakens, every 0.0001 movement is 1 pip of measurable profit or risk.';
-    let zeroCoreTakeaway =
-      'Match your Stop Loss and Take Profit directly to the current live candle price, never risk more than your fixed % capital guard, and trade in the direction of higher-timeframe flow.';
-    let retailTrap =
-      'Chasing big green candles after price is already stretched from the 20 EMA, sizing oversized lots without checking pip value, and placing Stop Loss on the wrong side of Bid/Ask.';
-    let institutionalEdge =
-      'Wait for price to return to the 20/50 EMA value zone or FVG imbalance, size dynamically to cap max loss, and anchor SL behind protected swing structure.';
-    let brokerNote = 'FXPesa (CMA Regulated) · Instant M-Pesa · Live Spread Shield';
-
-    if (combined.includes('gold') || combined.includes('xau') || num === '04') {
-      pair = 'XAU/USD';
-      displayPair = 'XAU/USD (Gold Spot)';
-      timeframe = 'M15';
-      session = 'New York Overlap (15:30 - 18:00 EAT)';
-      zeroAnalogy =
-        'Gold moves 3x to 5x faster than EUR/USD. Just like driving fast on a highway, you reduce your position size (lot size) and widen your safety margin (ATR Stop Loss) so normal speed bumps do not knock you out.';
-      zeroCoreTakeaway =
-        'On Gold, use CMA-regulated brokers with negative balance protection, respect ATR volatility width, and always keep lot size aligned to your fixed USD loss limit.';
-      retailTrap =
-        'Using tight 5-pip EUR/USD stops on XAU/USD or copying static old price screenshots when spot Gold is actively shifting every second.';
-      institutionalEdge =
-        'Calculate Gold SL from live 14-period ATR + protected BOS swing levels, sync TradingView OANDA:XAUUSD prices in real time, and scale 50% profit at TP1.';
-      brokerNote = 'FXPesa Kenya (CMA Regulated) · OANDA:XAUUSD Feed Parity';
-    } else if (combined.includes('btc') || combined.includes('eth') || combined.includes('crypto')) {
-      pair = combined.includes('eth') ? 'ETH/USD' : 'BTC/USD';
-      displayPair = pair === 'ETH/USD' ? 'ETH/USD (Ethereum)' : 'BTC/USD (Bitcoin)';
-      timeframe = 'M15';
-      session = '24/7 Active Crypto Order Flow';
-      zeroAnalogy =
-        'Crypto trades 24 hours a day including weekends. Because spikes happen suddenly around liquidity pools, disciplined traders wait for a Break of Structure (BOS) before committing capital.';
-      zeroCoreTakeaway =
-        'Sync Binance live OHLC candles cleanly, verify ADX trend displacement (>= 14.5) and MACD impulse, and avoid buying into Bearish BOS breakdowns.';
-      retailTrap =
-        'FOMO-buying sudden weekend green wicks only to get wicked out inside thin order-book sweeps.';
-      institutionalEdge =
-        'Verify H1 structure + M15 BOS before entering pullbacks and secure 50% gains at TP1 + Move SL to Breakeven.';
-      brokerNote = 'Binance Spot Parity · Zero Weekend Market Closure';
-    } else if (
-      num === '03' ||
-      combined.includes('bos') ||
-      combined.includes('choch') ||
-      combined.includes('structure') ||
-      combined.includes('fvg') ||
-      combined.includes('liquidity') ||
-      combined.includes('ict')
-    ) {
-      pair = 'GBP/USD';
-      displayPair = 'GBP/USD (Cable)';
-      timeframe = 'M15';
-      session = 'London Open (10:00 - 12:30 EAT)';
-      zeroAnalogy =
-        'Market structure works like a staircase: in an Uptrend, price steps up (Higher Highs and Higher Lows). When price breaks a prior step downward (BOS/CHoCH), stop buying and wait to align with the new downward staircase.';
-      zeroCoreTakeaway =
-        'BOS confirms trend continuation; CHoCH warns of a structural reversal. Always check H1 trend + active BOS before opening any order.';
-      retailTrap =
-        'Trying to catch a falling knife by placing BUY orders right after a Bearish Break of Structure simply because the price "looks cheap".';
-      institutionalEdge =
-        'Demand MTF alignment (H1 + M15) plus 12-Factor confirmation (OHLC Bar Close, Consensus, Floor Pivots & Z-Score), entering pullbacks into Fair Value Gaps or 20 EMA value zones.';
-      brokerNote = 'Smart Money Structure · 10-Point Pre-Flight Verified';
-    } else if (combined.includes('jpy') || num === '02' || combined.includes('bank') || combined.includes('session')) {
-      pair = 'USD/JPY';
-      displayPair = 'USD/JPY (Ninja)';
-      timeframe = 'M15';
-      session = 'Tokyo / London Crossover (09:00 - 11:30 EAT)';
-      zeroAnalogy =
-        'Commercial banks and institutions need massive liquidity pools (clusters of retail stop-loss orders) to fill huge positions. They often spike past obvious highs/lows first before moving in the real direction.';
-      zeroCoreTakeaway =
-        'Wait for the liquidity sweep spike to close back inside structure, then ride the institutional expansion with defined risk.';
-      retailTrap =
-        'Placing Stop Losses right on obvious round numbers or tight double tops where liquidity algorithms deliberately sweep them.';
-      institutionalEdge =
-        'Park Stop Loss safely outside the sweep extreme + ATR buffer and enter only on confirmed candle displacement.';
-      brokerNote = 'Tokyo & London Liquidity Windows (Nairobi EAT Synced)';
-    } else if (
-      combined.includes('risk') ||
-      combined.includes('lot') ||
-      combined.includes('margin') ||
-      combined.includes('drawdown') ||
-      combined.includes('expectancy') ||
-      combined.includes('psychology')
-    ) {
-      pair = 'USD/CAD';
-      displayPair = 'USD/CAD (Loonie)';
-      timeframe = 'M15';
-      session = 'New York Session (15:30 - 18:30 EAT)';
-      zeroAnalogy =
-        'Position sizing is the seatbelt of trading: even the world’s best driver hits bad weather occasionally. Capping each trade at 1%–2% equity means 5 consecutive losses still leave over 90% of your account intact.';
-      zeroCoreTakeaway =
-        'Formula: Lot Size = Max USD Risk / (SL Pips × Pip Value). Never adjust Stop Loss wider into a losing trade.';
-      retailTrap =
-        'Risking 25% of an account on a single "sure" setup or doubling lot sizes after a loss (revenge martingale).';
-      institutionalEdge =
-        'Lock fixed USD/KES risk per trade via the Dynamic Position Sizer, book 50% at TP1 (+Breakeven SL), and let winners run to TP2.';
-      brokerNote = 'Risk-First Prop Desk Protocol · Mandatory SL Cap';
-    } else if (num === '05' || num === '06' || combined.includes('tradingview') || combined.includes('mt4') || combined.includes('mt5')) {
-      pair = 'EUR/USD';
-      displayPair = 'EUR/USD (Fiber)';
-      timeframe = 'M15';
-      session = 'London / NY Synced Window';
-      zeroAnalogy =
-        'Your chart platform (TradingView) is your GPS navigation map, and your broker terminal (MT4/MT5) is the steering wheel. Both must point at the exact same live road before you press Buy or Sell.';
-      zeroCoreTakeaway =
-        'Verify canonical symbol parity (FX:EURUSD / OANDA:XAUUSD / BINANCE:BTCUSDT), check BUY geometry (SL < EP < TP) or SELL geometry (TP < EP < SL), and double-check Bid/Ask spread.';
-      retailTrap =
-        'Pasting stale levels from an hour-old screenshot, triggering [Invalid S/L or T/P] or entering immediately when spread spikes at rollover (00:00 EAT).';
-      institutionalEdge =
-        'Click TradingView ↗ right inside PivotFx to inspect live price action side-by-side and copy pre-validated F9 order tickets.';
-      brokerNote = 'TradingView + MT4/MT5 Symbol Parity · Hotkey F9 Execution';
-    } else {
-      pair = 'EUR/USD';
-      displayPair = lesson.realWorldExample?.pair || 'EUR/USD (Fiber)';
-      timeframe = 'M15';
-      session = 'London Session (10:00 AM EAT)';
-    }
-
-    const liveMatch =
-      streamState.markets.find((m) => m.pair === pair) ||
-      INITIAL_MARKETS_DATA.find((m) => m.pair === pair);
-    const liveRiskCfg = positionRiskStore.getConfig();
-    const computed = computeRealChartTradeParams({
-      targetPair: pair,
-      targetTf: timeframe,
-      targetBroker: 'fxpesa',
-      price: liveMatch?.price ?? 1.1636,
-      ema20: liveMatch?.ema20,
-      ema50: liveMatch?.ema50,
-      rsi: liveMatch?.rsi,
-      atrPips: liveMatch?.atrPips,
-      candles: liveMatch?.candles,
-      h1Candles: liveMatch?.h1Candles,
-      h1TrendDirection: liveMatch?.h1TrendDirection,
-      bosAnalysis: liveMatch?.bosAnalysis,
-      riskConfig: liveRiskCfg,
-    });
-
-    const quizzes: LessonQuizItem[] = [
-      {
-        question: `When viewing a live ${pair} chart before opening an order, what is the FIRST rule before choosing BUY or SELL?`,
-        options: [
-          'Buy immediately whenever the last candle is green.',
-          'Verify higher-timeframe (1H) trajectory and ensure there is no opposing Break of Structure (BOS/CHoCH).',
-          'Remove the Stop Loss so spreads cannot hit it.',
-        ],
-        correctIndex: 1,
-        explanation:
-          'Institutional execution always checks 1H structure and BOS/CHoCH first so you never buy into a bearish reversal or sell into a bullish impulse.',
-      },
-      {
-        question: `On your broker ticket for a ${computed.direction} setup on ${pair} at ${computed.entryPrice}, how must Stop Loss & TP1 be managed?`,
-        options: [
-          'Place SL past the protected swing + ATR buffer, size lots to cap USD loss, and scale 50% + move SL to Breakeven at TP1.',
-          'Use the maximum possible lot size regardless of Stop Loss distance.',
-          'Widen the Stop Loss further if price moves against your entry.',
-        ],
-        correctIndex: 0,
-        explanation:
-          'Sizing lots to SL distance caps maximum drawdown, while moving SL to Breakeven after TP1 removes downside risk on the runner.',
-      },
-    ];
+  // Exact offline lot-size & R:R calculation
+  const calc = useMemo(() => {
+    const entry = parseFloat(entryVal) || 0;
+    const sl = parseFloat(slVal) || 0;
+    const tp = parseFloat(tpVal) || 0;
+    const riskUsd = Math.max(0.5, parseFloat(riskVal) || 2);
+    const direction: 'BUY' | 'SELL' = sl < entry ? 'BUY' : 'SELL';
+    const slDist = Math.abs(entry - sl);
+    const tpDist = Math.abs(tp - entry);
+    const slPips = slDist * specs.pipMultiplier;
+    const tpPips = tpDist * specs.pipMultiplier;
+    const pipValPerStdLot = defaults.pair === 'XAU/USD' ? 10 : defaults.pair === 'USD/JPY' ? 6.5 : 10;
+    const rawLot = slPips > 0 ? riskUsd / (slPips * pipValPerStdLot) : 0.01;
+    const lot = Math.max(0.01, Math.round(rawLot * 100) / 100);
+    const exactRiskUsd = slPips * pipValPerStdLot * lot;
+    const rewardUsd = tpPips * pipValPerStdLot * lot;
+    const rr = slPips > 0 ? tpPips / slPips : 0;
+    const valid =
+      entry > 0 &&
+      sl > 0 &&
+      tp > 0 &&
+      ((direction === 'BUY' && sl < entry && tp > entry) ||
+        (direction === 'SELL' && sl > entry && tp < entry));
 
     return {
-      pair,
-      displayPair,
-      timeframe,
-      session,
-      zeroAnalogy,
-      zeroCoreTakeaway,
-      retailTrap,
-      institutionalEdge,
-      brokerNote,
-      liveMatch,
-      computed,
-      quizzes,
+      entry,
+      sl,
+      tp,
+      direction,
+      slPips,
+      tpPips,
+      lot,
+      exactRiskUsd,
+      rewardUsd,
+      rr,
+      valid,
     };
-  }, [lesson, streamState.markets]);
-
-  // Interactive Practice Calculator synced with live market quote unless user edits
-  const [practicePrice, setPracticePrice] = useState<number>(expounded.computed.entryPrice);
-  const [userEditedPrice, setUserEditedPrice] = useState<boolean>(false);
-  const [practiceDir, setPracticeDir] = useState<'BUY' | 'SELL'>(expounded.computed.direction);
-  const [practiceTf, setPracticeTf] = useState<Timeframe>(expounded.timeframe);
-  const [recalculatedBanner, setRecalculatedBanner] = useState<string | null>(null);
-
-  useEffect(() => {
-    setPracticePrice(expounded.computed.entryPrice);
-    setUserEditedPrice(false);
-    setPracticeDir(expounded.computed.direction);
-    setPracticeTf(expounded.timeframe);
-    setRecalculatedBanner(null);
-    setQuizAnswers({});
-  }, [lesson.id]);
-
-  // Keep practicePrice auto-synced with live tick stream unless manually overridden
-  useEffect(() => {
-    if (!userEditedPrice && expounded.liveMatch?.price) {
-      setPracticePrice(expounded.liveMatch.price);
-    }
-  }, [expounded.liveMatch?.price, userEditedPrice]);
-
-  const practiceBars =
-    (practiceTf === 'H1' || practiceTf === 'H4' || practiceTf === 'D1') &&
-    expounded.liveMatch?.h1Candles &&
-    expounded.liveMatch.h1Candles.length >= 45
-      ? expounded.liveMatch.h1Candles
-      : expounded.liveMatch?.candles;
-  const practiceComputed = computeRealChartTradeParams({
-    targetPair: expounded.pair,
-    targetTf: practiceTf,
-    targetBroker: 'fxpesa',
-    price: practicePrice > 0 ? practicePrice : expounded.computed.entryPrice,
-    ema20: expounded.liveMatch?.ema20,
-    ema50: expounded.liveMatch?.ema50,
-    rsi: expounded.liveMatch?.rsi,
-    atrPips: expounded.liveMatch?.atrPips,
-    candles: practiceBars,
-    h1Candles: expounded.liveMatch?.h1Candles,
-    h1TrendDirection: expounded.liveMatch?.h1TrendDirection,
-    bosAnalysis: expounded.liveMatch?.bosAnalysis,
-    biasOverride: practiceDir,
-    riskConfig: positionRiskStore.getConfig(),
-  });
+  }, [entryVal, slVal, tpVal, riskVal, specs.pipMultiplier, defaults.pair]);
 
   const handleCopyTicket = () => {
-    const ticketText = `[PIVOTFX ZERO-TO-HERO INSTITUTIONAL ORDER TICKET]
-Pillar: ${pillar.title} (Lesson ${lesson.number}: ${lesson.title})
-Symbol: ${expounded.pair} (${practiceTf} · ${practiceComputed.tvSymbol})
-Session: ${expounded.session}
-Strategy: ${practiceComputed.recommendedStrategy}
-Order Type: ${practiceComputed.orderType}
-Entry Price: ${practiceComputed.entryPrice}
-Stop Loss: ${practiceComputed.stopLoss} (-${practiceComputed.slPips} pips / $${practiceComputed.actualRiskUsd.toFixed(2)} Max Risk)
-Take Profit 1: ${practiceComputed.tp1} (Close 50% & Move SL to Breakeven)
-Take Profit 2: ${practiceComputed.tp2} (+${practiceComputed.tpPips} pips Final Target)
-Volume: ${practiceComputed.lotSize.toFixed(2)} Lots (Dynamic Risk Guard: $${practiceComputed.actualRiskUsd.toFixed(2)} / ${Math.round(practiceComputed.actualRiskUsd * 130)} KES)
-Risk:Reward = ${practiceComputed.riskReward}
-Validation: ${practiceComputed.mt4SafetyProof}`;
-
-    navigator.clipboard.writeText(ticketText);
+    const text = `Worked Example · Lesson ${lesson.number}: ${lesson.title}
+Pair: ${defaults.pair} (${calc.direction})
+Entry: ${calc.entry.toFixed(specs.decimals)}
+Stop Loss: ${calc.sl.toFixed(specs.decimals)} (-${calc.slPips.toFixed(1)} pips)
+Take Profit: ${calc.tp.toFixed(specs.decimals)} (+${calc.tpPips.toFixed(1)} pips)
+Suggested Lot: ${calc.lot.toFixed(2)} lots (Risk ~$${calc.exactRiskUsd.toFixed(2)} · Target ~$${calc.rewardUsd.toFixed(2)})
+R:R = 1 : ${calc.rr.toFixed(2)}`;
+    navigator.clipboard.writeText(text);
     setCopiedTicket(true);
-    setTimeout(() => setCopiedTicket(false), 2500);
+    setTimeout(() => setCopiedTicket(false), 2200);
   };
 
   return (
-    <div className="space-y-6 pt-2">
-      {/* STEP 1: ZERO-TO-HERO FOUNDATION & CORE MECHANICS */}
-      <div className="p-6 rounded-2xl bg-slate-950 border border-[#D4AF37]/40 space-y-4 shadow-xl">
-        <div className="flex items-center justify-between border-b border-slate-800 pb-3 flex-wrap gap-2">
-          <div className="flex items-center gap-2.5">
-            <GraduationCap className="w-5 h-5 text-[#D4AF37]" />
-            <div>
-              <span className="text-[10px] font-mono uppercase tracking-wider text-cyan-300 font-bold block">
-                Step 1 · Zero-to-Hero Plain-English Foundation
-              </span>
-              <h4 className="text-xs sm:text-sm font-mono font-bold uppercase tracking-wider text-[#D4AF37]">
-                Lesson {lesson.number}: {lesson.title}
-              </h4>
-            </div>
-          </div>
-          <span className="px-2.5 py-1 rounded-lg bg-[#00C261]/15 border border-[#00C261]/40 text-[11px] font-mono text-[#00C261] font-bold">
-            Live Calibrated Edition
+    <div className="space-y-5 pt-1">
+      {/* Plain-English Analogy + Key Takeaway */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+        <div className="p-4 sm:p-5 rounded-2xl bg-[#070A11] border border-sky-500/25 space-y-1.5">
+          <span className="text-[11px] font-mono font-bold uppercase text-sky-300 flex items-center gap-1.5">
+            <GraduationCap className="w-3.5 h-3.5" />
+            <span>Simple Everyday Analogy</span>
           </span>
+          <p className="text-xs sm:text-sm text-slate-200 leading-relaxed">{defaults.zeroAnalogy}</p>
         </div>
 
-        {/* Start From Zero Plain Analogy Box */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-          <div className="p-4 rounded-xl bg-[#0B1222] border border-cyan-500/35 space-y-1.5">
-            <span className="text-[11px] font-mono font-bold uppercase text-cyan-300 block">
-              Start From Zero (Simple Mental Picture)
-            </span>
-            <p className="text-xs sm:text-sm text-slate-200 leading-relaxed">
-              {expounded.zeroAnalogy}
-            </p>
-          </div>
-          <div className="p-4 rounded-xl bg-[#0B1222] border border-[#D4AF37]/35 space-y-1.5">
-            <span className="text-[11px] font-mono font-bold uppercase text-[#D4AF37] block">
-              Hero Execution Standard (Why Pros Win Here)
-            </span>
-            <p className="text-xs sm:text-sm text-slate-200 leading-relaxed">
-              {expounded.zeroCoreTakeaway}
-            </p>
-          </div>
-        </div>
-
-        {/* In-depth Concept Exploration */}
-        <div className="space-y-2 text-xs sm:text-sm text-slate-200 leading-relaxed pt-1">
-          <p className="font-semibold text-white">{lesson.concept}</p>
-          <p className="text-slate-300">{lesson.summary}</p>
-        </div>
-
-        {/* Structural Mechanics Matrix */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
-          {lesson.bulletPoints.map((bp, idx) => (
-            <div
-              key={idx}
-              className="p-3.5 rounded-xl bg-slate-900/80 border border-slate-800 hover:border-[#D4AF37]/50 transition-colors space-y-1"
-            >
-              <div className="flex items-center gap-2">
-                <span className="w-5 h-5 rounded-md bg-[#D4AF37]/20 text-[#D4AF37] text-[10px] font-mono font-bold flex items-center justify-center shrink-0">
-                  {idx + 1}
-                </span>
-                <span className="text-xs font-bold text-white font-mono">
-                  {bp.split(':')[0] || `Structural Rule ${idx + 1}`}
-                </span>
-              </div>
-              <p className="text-xs text-slate-300 pl-7 leading-relaxed">
-                {bp.includes(':') ? bp.split(':').slice(1).join(':') : bp}
-              </p>
-            </div>
-          ))}
+        <div className="p-4 sm:p-5 rounded-2xl bg-[#070A11] border border-[#D4AF37]/30 space-y-1.5">
+          <span className="text-[11px] font-mono font-bold uppercase text-[#D4AF37] block">
+            Remember This One Rule
+          </span>
+          <p className="text-xs sm:text-sm text-slate-200 leading-relaxed">{defaults.zeroCoreTakeaway}</p>
         </div>
       </div>
 
-      {/* STEP 2: LIVE MARKET LAB & REAL-TIME SYNCED ORDER SIMULATOR */}
-      <div className="p-6 rounded-2xl bg-slate-950 border border-slate-800 space-y-5">
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 border-b border-slate-800 pb-3">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="font-mono text-xs font-bold text-black px-2.5 py-0.5 rounded-md bg-[#D4AF37]">
-                {expounded.displayPair}
-              </span>
-              <span className="text-xs font-mono text-cyan-400 font-bold">{practiceTf} Chart</span>
-              <span className="text-xs font-mono text-slate-400">· {expounded.session}</span>
-              {expounded.liveMatch && (
-                <span className="text-[11px] font-mono text-[#00C261] font-bold">
-                  · Live Spot: {expounded.liveMatch.price}
-                </span>
-              )}
-            </div>
-            <h5 className="text-sm font-bold text-white font-mono">
-              Step 2 · Live Market Practice Lab &amp; Validated Broker Ticket
-            </h5>
+      {/* Real-World Worked Case Study */}
+      <div className="p-5 rounded-2xl bg-[#070A11] border border-slate-800 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/80 pb-2.5">
+          <div className="text-[#D4AF37] font-mono font-bold text-xs uppercase flex items-center gap-1.5">
+            <Target className="w-4 h-4" />
+            <span>Real-World Worked Case Study · {lesson.realWorldExample.pair}</span>
           </div>
-
-          <div className="flex items-center gap-2 flex-wrap">
-            <button
-              type="button"
-              onClick={() => globalLiveStream.requestOpenScannerView('favorable_chart', expounded.pair)}
-              className="px-3 py-1.5 rounded-xl bg-cyan-950/60 hover:bg-cyan-900/70 text-cyan-300 border border-cyan-500/50 text-xs font-mono font-bold flex items-center gap-1.5 transition whitespace-nowrap"
-            >
-              <LineChart className="w-3.5 h-3.5" />
-              <span>Open Live Scanner</span>
-            </button>
-
-            <a
-              href={getTradingViewExternalUrl(expounded.pair, practiceTf)}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white border border-slate-700 text-xs font-mono font-bold flex items-center gap-1.5 transition whitespace-nowrap"
-            >
-              <span>TradingView</span>
-              <ExternalLink className="w-3.5 h-3.5 text-[#D4AF37]" />
-            </a>
-
-            <button
-              type="button"
-              onClick={handleCopyTicket}
-              className="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-[#D4AF37] border border-[#D4AF37]/50 text-xs font-mono font-bold flex items-center gap-1.5 transition active:scale-95 whitespace-nowrap"
-            >
-              {copiedTicket ? (
-                <Check className="w-3.5 h-3.5 text-[#00C261]" />
-              ) : (
-                <Copy className="w-3.5 h-3.5" />
-              )}
-              <span>{copiedTicket ? 'Ticket Copied' : 'Copy Ticket'}</span>
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => globalLiveStream.requestOpenScannerView('favorable_chart', defaults.pair)}
+            className="text-[11px] font-mono text-sky-300 hover:text-white inline-flex items-center gap-1 transition"
+          >
+            <LineChart className="w-3.5 h-3.5" />
+            <span>Open Live Desk Later</span>
+          </button>
         </div>
 
-        {/* Real-Time Quant Context Strip */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs font-mono tabular-nums">
-          <div className="p-2.5 rounded-xl bg-slate-900/90 border border-slate-800">
-            <span className="text-[10px] text-slate-400 block">1H / Active Structure</span>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs leading-relaxed">
+          <div className="p-3 rounded-xl bg-[#0C1220] border border-slate-800/70 space-y-1">
+            <span className="text-[10px] font-mono uppercase text-slate-400 block">1. Context</span>
+            <p className="text-slate-200">{lesson.realWorldExample.context}</p>
+          </div>
+          <div className="p-3 rounded-xl bg-[#0C1220] border border-slate-800/70 space-y-1">
+            <span className="text-[10px] font-mono uppercase text-slate-400 block">2. Entry &amp; Risk Setup</span>
+            <p className="text-slate-200">{lesson.realWorldExample.setup}</p>
+          </div>
+          <div className="p-3 rounded-xl bg-[#0C1220] border border-emerald-500/25 space-y-1">
+            <span className="text-[10px] font-mono uppercase text-[#00C261] block">3. Outcome</span>
+            <p className="text-emerald-200 font-medium">{lesson.realWorldExample.outcome}</p>
+          </div>
+          <div className="p-3 rounded-xl bg-[#0C1220] border border-[#D4AF37]/25 space-y-1">
+            <span className="text-[10px] font-mono uppercase text-[#D4AF37] block">4. Lesson Learned</span>
+            <p className="text-amber-100">{lesson.realWorldExample.keyTakeaway}</p>
+          </div>
+        </div>
+      </div>
+
+      {/* Static Interactive Worked Math Practice (No Live Ticking) */}
+      <div className="p-5 rounded-2xl bg-[#070A11] border border-slate-800 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/80 pb-2.5">
+          <div className="flex items-center gap-2 text-xs font-mono font-bold text-white uppercase">
+            <Calculator className="w-4 h-4 text-[#D4AF37]" />
+            <span>Practice the Example Math ({defaults.pair})</span>
+          </div>
+          <button
+            type="button"
+            onClick={handleCopyTicket}
+            className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-[#D4AF37]/40 text-[#F3D36B] text-[11px] font-mono font-bold inline-flex items-center gap-1.5 transition"
+          >
+            {copiedTicket ? <Check className="w-3.5 h-3.5 text-[#00C261]" /> : <Copy className="w-3.5 h-3.5" />}
+            <span>{copiedTicket ? 'Copied' : 'Copy Example'}</span>
+          </button>
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs font-mono">
+          <label className="space-y-1">
+            <span className="text-[10px] text-slate-400 uppercase block">Entry Price</span>
+            <input
+              type="number"
+              step="any"
+              value={entryVal}
+              onChange={(e) => setEntryVal(e.target.value)}
+              className="w-full px-3 py-2 rounded-xl bg-[#0C1220] border border-slate-800 focus:border-[#D4AF37] text-white outline-none tabular-nums"
+            />
+          </label>
+          <label className="space-y-1">
+            <span className="text-[10px] text-rose-400 uppercase block">Stop Loss</span>
+            <input
+              type="number"
+              step="any"
+              value={slVal}
+              onChange={(e) => setSlVal(e.target.value)}
+              className="w-full px-3 py-2 rounded-xl bg-[#0C1220] border border-slate-800 focus:border-rose-400 text-white outline-none tabular-nums"
+            />
+          </label>
+          <label className="space-y-1">
+            <span className="text-[10px] text-[#00C261] uppercase block">Take Profit</span>
+            <input
+              type="number"
+              step="any"
+              value={tpVal}
+              onChange={(e) => setTpVal(e.target.value)}
+              className="w-full px-3 py-2 rounded-xl bg-[#0C1220] border border-slate-800 focus:border-[#00C261] text-white outline-none tabular-nums"
+            />
+          </label>
+          <label className="space-y-1">
+            <span className="text-[10px] text-[#D4AF37] uppercase block">Target Risk ($)</span>
+            <input
+              type="number"
+              step="0.5"
+              min="0.5"
+              value={riskVal}
+              onChange={(e) => setRiskVal(e.target.value)}
+              className="w-full px-3 py-2 rounded-xl bg-[#0C1220] border border-slate-800 focus:border-[#D4AF37] text-white outline-none tabular-nums"
+            />
+          </label>
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-center font-mono text-xs tabular-nums">
+          <div className="p-3 rounded-xl bg-[#0C1220] border border-slate-800/80">
+            <span className="text-[10px] text-slate-400 block">Direction</span>
+            <strong className={calc.direction === 'BUY' ? 'text-[#00C261]' : 'text-rose-400'}>
+              {calc.direction}
+            </strong>
+          </div>
+          <div className="p-3 rounded-xl bg-[#0C1220] border border-slate-800/80">
+            <span className="text-[10px] text-slate-400 block">Lot Size</span>
+            <strong className="text-[#D4AF37]">{calc.lot.toFixed(2)} lots</strong>
+          </div>
+          <div className="p-3 rounded-xl bg-[#0C1220] border border-rose-500/25">
+            <span className="text-[10px] text-rose-400 block">SL Distance / Risk</span>
             <strong className="text-white">
-              {practiceComputed.h1TrendDirection} / {practiceComputed.trendDirection}
+              {calc.slPips.toFixed(1)}p (~${calc.exactRiskUsd.toFixed(2)})
             </strong>
           </div>
-          <div className="p-2.5 rounded-xl bg-slate-900/90 border border-slate-800">
-            <span className="text-[10px] text-slate-400 block">BOS / CHoCH Guard</span>
-            <strong className="text-cyan-300">
-              {(expounded.liveMatch?.bosAnalysis?.bosDirection || 'RANGING').replace(/_/g, ' ')}
-            </strong>
-          </div>
-          <div className="p-2.5 rounded-xl bg-slate-900/90 border border-slate-800">
-            <span className="text-[10px] text-slate-400 block">ADX(14) &amp; MACD</span>
-            <strong className="text-[#D4AF37]">
-              ADX {(practiceComputed.adxStrength ?? 20).toFixed(1)} · {practiceComputed.macdBias}
-            </strong>
-          </div>
-          <div className="p-2.5 rounded-xl bg-slate-900/90 border border-slate-800">
-            <span className="text-[10px] text-slate-400 block">Readiness Gate</span>
-            <strong
-              className={
-                practiceComputed.executionReadiness === 'READY_ENTER'
-                  ? 'text-[#00C261]'
-                  : practiceComputed.executionReadiness === 'WAIT_PULLBACK'
-                  ? 'text-[#D4AF37]'
-                  : 'text-red-400'
-              }
-            >
-              {practiceComputed.executionReadiness}
+          <div className="p-3 rounded-xl bg-[#0C1220] border border-emerald-500/25">
+            <span className="text-[10px] text-[#00C261] block">TP Target / R:R</span>
+            <strong className="text-white">
+              {calc.tpPips.toFixed(1)}p (1:{calc.rr.toFixed(1)})
             </strong>
           </div>
         </div>
 
-        {/* Interactive Chart Candlestick Sync Bar inside Lesson */}
-        <div className="p-4 rounded-xl bg-slate-900/80 border border-[#D4AF37]/35 space-y-3 font-mono text-xs">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-[#D4AF37] font-bold flex items-center gap-1.5">
-              <SlidersHorizontal className="w-3.5 h-3.5" />
-              <span>
-                Test Live Quote ({practiceComputed.tvSymbol} · {practiceComputed.recommendedStrategy})
-              </span>
-            </span>
-            <span className="text-[11px] text-emerald-400 font-bold">
-              {practiceComputed.mt4SafetyProof}
-            </span>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
-            <div>
-              <label className="text-[11px] text-slate-400 block mb-1">
-                Live Candlestick Price ({expounded.pair})
-              </label>
-              <input
-                type="number"
-                step="any"
-                value={practicePrice}
-                onChange={(e) => {
-                  setUserEditedPrice(true);
-                  setPracticePrice(parseFloat(e.target.value) || 0);
-                }}
-                className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white font-bold text-xs focus:border-[#D4AF37] outline-none tabular-nums"
-              />
-            </div>
-
-            <div>
-              <label className="text-[11px] text-slate-400 block mb-1">Order Side</label>
-              <div className="grid grid-cols-2 gap-1.5">
-                {(['BUY', 'SELL'] as const).map((side) => (
-                  <button
-                    key={side}
-                    type="button"
-                    onClick={() => setPracticeDir(side)}
-                    className={`py-2 rounded-xl font-bold text-xs transition ${
-                      practiceDir === side
-                        ? side === 'BUY'
-                          ? 'bg-[#00C261] text-black'
-                          : 'bg-red-600 text-white'
-                        : 'bg-slate-950 text-slate-400 border border-slate-800'
-                    }`}
-                  >
-                    {side}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div>
-              <label className="text-[11px] text-slate-400 block mb-1">Timeframe</label>
-              <select
-                value={practiceTf}
-                onChange={(e) => setPracticeTf(e.target.value as Timeframe)}
-                className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white font-bold text-xs focus:border-[#D4AF37] outline-none"
-              >
-                <option value="M5">M5 (5m)</option>
-                <option value="M10">M10 (10m)</option>
-                <option value="M15">M15 (15m)</option>
-                <option value="H1">H1 (1h)</option>
-                <option value="H4">H4 (4h)</option>
-              </select>
-            </div>
-
-            <div>
-              <button
-                type="button"
-                onClick={() => {
-                  const defaultRate =
-                    globalLiveStream.getState().markets.find((x) => x.pair === expounded.pair)?.price ||
-                    INITIAL_MARKETS_DATA.find((x) => x.pair === expounded.pair)?.price ||
-                    expounded.computed.entryPrice;
-                  setUserEditedPrice(false);
-                  setPracticePrice(defaultRate);
-                  setRecalculatedBanner(
-                    `Synced ${practiceComputed.orderType} (${practiceComputed.recommendedStrategy}) cleanly to live quote ${defaultRate} (${practiceTf})`
-                  );
-                  setTimeout(() => setRecalculatedBanner(null), 3000);
-                }}
-                className="w-full py-2 px-3 rounded-xl btn-gold text-black font-black text-xs uppercase flex items-center justify-center gap-1.5 transition active:scale-95 whitespace-nowrap"
-              >
-                <RefreshCw className="w-3.5 h-3.5" />
-                <span>Sync Live Quote</span>
-              </button>
-            </div>
-          </div>
-
-          {recalculatedBanner && (
-            <div className="text-[11px] text-[#00C261] font-bold pt-1">✓ {recalculatedBanner}</div>
-          )}
-        </div>
-
-        {/* Order Numerical Placement Grid */}
-        <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 text-center font-mono tabular-nums">
-          <div className="p-3 rounded-xl bg-slate-900/90 border border-slate-800">
-            <span className="text-[10px] text-slate-400 block uppercase font-bold">1. Order Type</span>
-            <span className="text-xs sm:text-sm font-black text-white">{practiceComputed.orderType}</span>
-            <span className="text-[10px] text-slate-400 block">Execution Ready</span>
-          </div>
-
-          <div className="p-3 rounded-xl bg-slate-900/90 border border-slate-800">
-            <span className="text-[10px] text-slate-400 block uppercase font-bold">2. Entry Price</span>
-            <span className="text-xs sm:text-sm font-black text-[#D4AF37]">
-              @{practiceComputed.entryPrice}
-            </span>
-            <span className="text-[10px] text-slate-400 block">Live Candle Sync</span>
-          </div>
-
-          <div className="p-3 rounded-xl bg-red-950/30 border border-red-500/40">
-            <span className="text-[10px] text-red-400 block uppercase font-bold">
-              3. Stop Loss (-{practiceComputed.slPips}p)
-            </span>
-            <span className="text-xs sm:text-sm font-black text-red-300">{practiceComputed.stopLoss}</span>
-            <span className="text-[10px] text-red-400 block">
-              Risk: ${practiceComputed.actualRiskUsd.toFixed(2)} ({Math.round(practiceComputed.actualRiskUsd * 130)} KES)
-            </span>
-          </div>
-
-          <div className="p-3 rounded-xl bg-cyan-950/30 border border-cyan-500/40">
-            <span className="text-[10px] text-cyan-400 block uppercase font-bold">
-              4. TP1 (50% &amp; BE)
-            </span>
-            <span className="text-xs sm:text-sm font-black text-cyan-300">{practiceComputed.tp1}</span>
-            <span className="text-[10px] text-cyan-400 block">Move SL to Entry</span>
-          </div>
-
-          <div className="p-3 rounded-xl bg-emerald-950/30 border border-emerald-500/40">
-            <span className="text-[10px] text-emerald-400 block uppercase font-bold">
-              5. Final TP2 (+{practiceComputed.tpPips}p)
-            </span>
-            <span className="text-xs sm:text-sm font-black text-emerald-300">{practiceComputed.tp2}</span>
-            <span className="text-[10px] text-emerald-400 block">R:R = {practiceComputed.riskReward}</span>
-          </div>
-        </div>
-
-        {/* Dynamic Risk Shield Bar */}
-        <div className="p-3.5 rounded-xl bg-[#D4AF37]/10 border border-[#D4AF37]/30 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs font-mono tabular-nums">
-          <div className="flex items-center gap-2">
-            <ShieldCheck className="w-4 h-4 text-[#D4AF37] shrink-0" />
-            <span className="text-white font-bold">
-              Formula Sizing: <span className="text-[#D4AF37]">{practiceComputed.lotSize.toFixed(2)} Lots</span>{' '}
-              (Max Loss ${practiceComputed.actualRiskUsd.toFixed(2)} /{' '}
-              {Math.round(practiceComputed.actualRiskUsd * 130)} KES)
-            </span>
-          </div>
-          <div className="flex items-center gap-2 text-slate-300">
-            <span className="text-emerald-400 font-bold">CMA Shield:</span>
-            <span>Negative Balance Protected</span>
-          </div>
-        </div>
-
-        {/* Live Candle Backtest & Execution Reasoning */}
-        {(practiceComputed.liveBacktest || practiceComputed.executionBrief) && (
-          <div className="p-4 rounded-xl bg-slate-900/90 border border-cyan-500/35 space-y-2.5 text-xs">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="font-mono font-bold text-cyan-300 uppercase">
-                Live Candle Edge &amp; Execution Rationale ({expounded.pair} · {practiceTf})
-              </span>
-              {practiceComputed.liveBacktest && practiceComputed.liveBacktest.sampleTrades > 0 && (
-                <span className="font-mono font-bold text-[#00C261] tabular-nums">
-                  {practiceComputed.liveBacktest.tp1WinRatePct}% TP1 (n={practiceComputed.liveBacktest.sampleTrades}) ·{' '}
-                  {practiceComputed.liveBacktest.netExpectancyR >= 0 ? '+' : ''}
-                  {practiceComputed.liveBacktest.netExpectancyR.toFixed(2)}R/trade (PF{' '}
-                  {practiceComputed.liveBacktest.profitFactor.toFixed(2)})
-                </span>
-              )}
-            </div>
-            {practiceComputed.executionBrief && (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 text-slate-300 leading-relaxed">
-                <p>
-                  <strong className="text-white">Why {practiceComputed.direction}: </strong>
-                  {practiceComputed.executionBrief.whyDirection}
-                </p>
-                <p>
-                  <strong className="text-white">SL &amp; TP1 Breakeven: </strong>
-                  {practiceComputed.executionBrief.tp1BreakevenPlan}
-                </p>
-              </div>
-            )}
-          </div>
+        {!calc.valid && (
+          <p className="text-[11px] font-mono text-amber-300">
+            Tip: For a BUY trade, keep SL below Entry and TP above Entry. For a SELL trade, keep SL above Entry and TP below Entry.
+          </p>
         )}
       </div>
 
-      {/* STEP 3: HERO EXECUTION CASE STUDY, CHECKLIST & RETAIL VS PRO MATRIX */}
-      <div className="p-5 rounded-2xl bg-slate-950 border border-slate-800 space-y-4">
-        <div className="text-[#D4AF37] font-mono font-bold text-xs uppercase flex items-center gap-1.5 pb-2 border-b border-slate-800">
-          <Target className="w-4 h-4" />
-          <span>Step 3 · Practical Case Study Walkthrough</span>
-        </div>
-        <div className="space-y-2 text-xs text-slate-300 leading-relaxed font-mono">
-          <div>
-            <strong className="text-white">Market Context ({lesson.realWorldExample.pair}): </strong>
-            <span>{lesson.realWorldExample.context}</span>
-          </div>
-          <div>
-            <strong className="text-white">Trigger &amp; Placement: </strong>
-            <span>{lesson.realWorldExample.setup}</span>
-          </div>
-          <div>
-            <strong className="text-white">Outcome: </strong>
-            <span className="text-emerald-300 font-bold">{lesson.realWorldExample.outcome}</span>
-          </div>
-          <div className="pt-1 text-amber-200">
-            <strong className="text-[#D4AF37]">Hero Takeaway: </strong>
-            <span>{lesson.realWorldExample.keyTakeaway}</span>
-          </div>
-        </div>
-      </div>
-
+      {/* Checklist */}
       {lesson.actionableChecklist && lesson.actionableChecklist.length > 0 && (
-        <div className="p-6 rounded-2xl bg-slate-950 border border-slate-800 space-y-4">
-          <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+        <div className="p-5 rounded-2xl bg-[#070A11] border border-slate-800 space-y-3">
+          <div className="flex items-center justify-between border-b border-slate-800/80 pb-2.5">
             <div className="flex items-center gap-2">
               <CheckCircle2 className="w-4 h-4 text-[#00C261]" />
-              <h5 className="text-xs sm:text-sm font-mono font-bold text-white uppercase tracking-wider">
-                Interactive Execution Checklist
+              <h5 className="text-xs font-mono font-bold text-white uppercase tracking-wider">
+                Before You Trade Checklist
               </h5>
             </div>
             <span className="text-[11px] font-mono text-[#D4AF37] tabular-nums">
-              {checkedItems.length} / {lesson.actionableChecklist.length} Verified
+              {checkedItems.length} / {lesson.actionableChecklist.length} Done
             </span>
           </div>
 
@@ -728,24 +673,20 @@ Validation: ${practiceComputed.mt4SafetyProof}`;
                   key={idx}
                   type="button"
                   onClick={() => toggleCheck(idx)}
-                  className={`w-full text-left p-3.5 rounded-xl border transition flex items-start gap-3 font-mono text-xs ${
+                  className={`w-full text-left p-3 rounded-xl border transition flex items-start gap-3 text-xs ${
                     isChecked
-                      ? 'bg-emerald-950/30 border-emerald-500/60 text-emerald-200'
-                      : 'bg-slate-900/80 border-slate-800 hover:border-slate-700 text-slate-300'
+                      ? 'bg-emerald-950/25 border-emerald-500/45 text-emerald-200'
+                      : 'bg-[#0C1220] border-slate-800 hover:border-slate-700 text-slate-300'
                   }`}
                 >
                   <span
-                    className={`w-5 h-5 rounded-md border flex items-center justify-center shrink-0 mt-0.5 transition ${
-                      isChecked
-                        ? 'bg-emerald-500 border-emerald-400 text-black'
-                        : 'border-slate-600'
+                    className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 mt-0.5 transition ${
+                      isChecked ? 'bg-[#00C261] border-[#00C261] text-black' : 'border-slate-600'
                     }`}
                   >
-                    {isChecked && <Check className="w-3.5 h-3.5 stroke-[3]" />}
+                    {isChecked && <Check className="w-3 h-3 stroke-[3]" />}
                   </span>
-                  <span className={`leading-relaxed ${isChecked ? 'line-through text-slate-400' : ''}`}>
-                    {item}
-                  </span>
+                  <span className={isChecked ? 'line-through text-slate-400' : ''}>{item}</span>
                 </button>
               );
             })}
@@ -753,50 +694,48 @@ Validation: ${practiceComputed.mt4SafetyProof}`;
         </div>
       )}
 
-      {/* Retail Pitfall vs Institutional Protocol */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <div className="p-5 rounded-2xl bg-red-950/20 border border-red-500/40 space-y-2">
-          <div className="flex items-center gap-2 text-red-400 font-mono font-bold text-xs uppercase border-b border-red-500/20 pb-2">
+      {/* Common Mistake vs Disciplined Rule */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+        <div className="p-4 sm:p-5 rounded-2xl bg-rose-950/15 border border-rose-500/30 space-y-1.5">
+          <div className="flex items-center gap-2 text-rose-400 font-mono font-bold text-xs uppercase">
             <AlertTriangle className="w-4 h-4 shrink-0" />
-            <span>Common Retail Mistake</span>
+            <span>Common Beginner Mistake</span>
           </div>
-          <p className="text-xs text-slate-300 leading-relaxed font-mono">{expounded.retailTrap}</p>
+          <p className="text-xs text-slate-300 leading-relaxed">{defaults.retailTrap}</p>
         </div>
 
-        <div className="p-5 rounded-2xl bg-emerald-950/20 border border-emerald-500/40 space-y-2">
-          <div className="flex items-center gap-2 text-emerald-400 font-mono font-bold text-xs uppercase border-b border-emerald-500/20 pb-2">
+        <div className="p-4 sm:p-5 rounded-2xl bg-emerald-950/15 border border-emerald-500/30 space-y-1.5">
+          <div className="flex items-center gap-2 text-[#00C261] font-mono font-bold text-xs uppercase">
             <ShieldCheck className="w-4 h-4 shrink-0" />
-            <span>Institutional Hero Standard</span>
+            <span>What Disciplined Traders Do</span>
           </div>
-          <p className="text-xs text-slate-300 leading-relaxed font-mono">{expounded.institutionalEdge}</p>
+          <p className="text-xs text-slate-300 leading-relaxed">{defaults.institutionalEdge}</p>
         </div>
       </div>
 
-      {/* STEP 4: QUICK 2-QUESTION MASTERY SELF-TEST */}
-      <div className="p-6 rounded-2xl bg-slate-950 border border-cyan-500/35 space-y-4">
-        <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+      {/* Lesson-Specific 2-Question Check */}
+      <div className="p-5 rounded-2xl bg-[#070A11] border border-sky-500/25 space-y-4">
+        <div className="flex items-center justify-between border-b border-slate-800/80 pb-2.5">
           <div className="flex items-center gap-2">
-            <HelpCircle className="w-4 h-4 text-cyan-300" />
-            <h5 className="text-xs sm:text-sm font-mono font-bold text-white uppercase tracking-wider">
-              Step 4 · Quick Lesson Mastery Check
+            <HelpCircle className="w-4 h-4 text-sky-300" />
+            <h5 className="text-xs font-mono font-bold text-white uppercase tracking-wider">
+              Quick Check · Test What You Learned
             </h5>
           </div>
-          <span className="text-[11px] font-mono text-cyan-300 tabular-nums">
-            {
-              expounded.quizzes.filter((q, idx) => quizAnswers[idx] === q.correctIndex).length
-            }{' '}
-            / {expounded.quizzes.length} Correct
+          <span className="text-[11px] font-mono text-sky-300 tabular-nums">
+            {defaults.quizzes.filter((q, idx) => quizAnswers[idx] === q.correctIndex).length} /{' '}
+            {defaults.quizzes.length} Right
           </span>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {expounded.quizzes.map((q, qIdx) => {
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+          {defaults.quizzes.map((q, qIdx) => {
             const chosen = quizAnswers[qIdx];
             const isAnswered = chosen !== undefined;
             const isCorrect = chosen === q.correctIndex;
             return (
-              <div key={qIdx} className="p-4 rounded-xl bg-slate-900/90 border border-slate-800 space-y-3">
-                <p className="text-xs font-bold text-white leading-relaxed">
+              <div key={qIdx} className="p-4 rounded-xl bg-[#0C1220] border border-slate-800 space-y-2.5">
+                <p className="text-xs font-semibold text-white leading-relaxed">
                   Q{qIdx + 1}. {q.question}
                 </p>
                 <div className="space-y-1.5">
@@ -810,12 +749,12 @@ Validation: ${practiceComputed.mt4SafetyProof}`;
                         onClick={() => setQuizAnswers((prev) => ({ ...prev, [qIdx]: optIdx }))}
                         className={`w-full text-left px-3 py-2 rounded-lg border text-xs transition ${
                           !isAnswered
-                            ? 'bg-slate-950 border-slate-800 text-slate-300 hover:border-[#D4AF37]/60'
+                            ? 'bg-[#070A11] border-slate-800 text-slate-300 hover:border-[#D4AF37]/55'
                             : right
-                            ? 'bg-emerald-950/50 border-[#00C261] text-emerald-200 font-semibold'
+                            ? 'bg-emerald-950/45 border-[#00C261] text-emerald-200 font-medium'
                             : selected
-                            ? 'bg-red-950/50 border-red-500 text-red-200'
-                            : 'bg-slate-950 border-slate-800 text-slate-500'
+                            ? 'bg-rose-950/45 border-rose-500 text-rose-200'
+                            : 'bg-[#070A11] border-slate-800 text-slate-500'
                         }`}
                       >
                         {opt}
@@ -824,11 +763,7 @@ Validation: ${practiceComputed.mt4SafetyProof}`;
                   })}
                 </div>
                 {isAnswered && (
-                  <p
-                    className={`text-[11px] font-mono leading-relaxed ${
-                      isCorrect ? 'text-[#00C261]' : 'text-amber-300'
-                    }`}
-                  >
+                  <p className={`text-[11px] leading-relaxed ${isCorrect ? 'text-[#00C261]' : 'text-amber-300'}`}>
                     {isCorrect ? 'Correct: ' : 'Note: '}
                     {q.explanation}
                   </p>
@@ -837,19 +772,6 @@ Validation: ${practiceComputed.mt4SafetyProof}`;
             );
           })}
         </div>
-      </div>
-
-      {/* Pro Toolbelt Shortcuts */}
-      <div className="p-4 rounded-xl bg-slate-900/90 border border-slate-800 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs font-mono">
-        <div className="flex items-center gap-2">
-          <Cpu className="w-4 h-4 text-[#D4AF37] shrink-0" />
-          <span className="text-slate-300">
-            Hotkeys: <kbd className="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-700 text-white font-bold">F9</kbd> Ticket,{' '}
-            <kbd className="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-700 text-white font-bold">Ctrl+T</kbd> Terminal,{' '}
-            <kbd className="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-700 text-white font-bold">Alt+S</kbd> Session Breaks.
-          </span>
-        </div>
-        <span className="text-[11px] text-slate-400 shrink-0">{expounded.brokerNote}</span>
       </div>
     </div>
   );

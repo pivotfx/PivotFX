@@ -7241,7 +7241,7 @@ export async function fetchPairLiveCandleSnapshot(
             ? (Array.isArray(q.h1Candles) && q.h1Candles.length >= 12 ? q.h1Candles : q.m15Candles)
             : (Array.isArray(q.m15Candles) && q.m15Candles.length >= 12 ? q.m15Candles : q.h1Candles);
           if (Array.isArray(preferredBars) && preferredBars.length >= 12) {
-            fetchedCandles = preferredBars.slice(-60);
+            fetchedCandles = preferredBars.slice(-420);
           }
           if (srvJson.liveFeedConnected) {
             liveConnected = true;
