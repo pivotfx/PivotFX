@@ -569,11 +569,11 @@ export const StartHerePage: React.FC<StartHerePageProps> = ({ onNavigate, onAwar
                 Workstation Command Center
               </span>
               <h3 className="text-xl sm:text-2xl font-black text-white">
-                The 8 Core Pillars of PivotFX Lab (Click Any to Launch)
+                All 10 Core Pillars of PivotFX Lab (Click Any to Launch)
               </h3>
             </div>
             <span className="text-xs text-slate-400 font-mono">
-              8 Specialised Workstations
+              10 Specialised Workstations
             </span>
           </div>
 
@@ -767,6 +767,54 @@ export const StartHerePage: React.FC<StartHerePageProps> = ({ onNavigate, onAwar
               </div>
               <span className="text-xs font-bold text-red-400 flex items-center gap-1 group-hover:translate-x-1 transition-transform">
                 Open Pillar 08 <ArrowRight className="w-3.5 h-3.5" />
+              </span>
+            </button>
+
+            {/* Pillar 9 */}
+            <button
+              onClick={() => onNavigate('/macro-safety')}
+              className="p-5 rounded-2xl bg-[#111827] border border-slate-800 hover:border-sky-500/60 text-left transition group space-y-3 flex flex-col justify-between"
+            >
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="font-mono text-xs font-bold px-2 py-0.5 rounded bg-sky-500/20 text-sky-400">
+                    Pillar 09
+                  </span>
+                  <span className="text-[10px] font-mono text-slate-400">Macro Safety</span>
+                </div>
+                <h4 className="text-base font-bold text-white group-hover:text-sky-400 transition">
+                  Daily Macro Safety
+                </h4>
+                <p className="text-xs text-slate-400 leading-relaxed">
+                  Check DXY strength, Risk-On/Off sentiment, RSI traps, and session windows before placing a trade.
+                </p>
+              </div>
+              <span className="text-xs font-bold text-sky-400 flex items-center gap-1 group-hover:translate-x-1 transition-transform">
+                Open Pillar 09 <ArrowRight className="w-3.5 h-3.5" />
+              </span>
+            </button>
+
+            {/* Pillar 10 */}
+            <button
+              onClick={() => onNavigate('/news-radar')}
+              className="p-5 rounded-2xl bg-[#111827] border border-slate-800 hover:border-[#D4AF37]/60 text-left transition group space-y-3 flex flex-col justify-between"
+            >
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="font-mono text-xs font-bold px-2 py-0.5 rounded bg-[#D4AF37]/20 text-[#F3D36B]">
+                    Pillar 10
+                  </span>
+                  <span className="text-[10px] font-mono text-slate-400">Live Calendar</span>
+                </div>
+                <h4 className="text-base font-bold text-white group-hover:text-[#F3D36B] transition">
+                  Trading News &amp; Calendar
+                </h4>
+                <p className="text-xs text-slate-400 leading-relaxed">
+                  Real CPI, NFP, and Rate Decision schedule by day and session with pair projections, alerts, and share buttons.
+                </p>
+              </div>
+              <span className="text-xs font-bold text-[#F3D36B] flex items-center gap-1 group-hover:translate-x-1 transition-transform">
+                Open Pillar 10 <ArrowRight className="w-3.5 h-3.5" />
               </span>
             </button>
           </div>

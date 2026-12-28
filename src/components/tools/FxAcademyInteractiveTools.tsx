@@ -1,534 +1,723 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
+  Activity,
+  ArrowRight,
   BookOpen,
+  Calculator,
   CandlestickChart,
-  TrendingUp,
+  History,
+  Layers,
   TrendingDown,
-  Info,
-  CheckCircle2,
-  AlertTriangle,
-  HelpCircle,
-  Sparkles,
-  Zap
+  TrendingUp,
 } from 'lucide-react';
-import { CandlestickVisualizer, CandleData } from '../common/CandlestickVisualizer';
+import { CurrencyPair, Timeframe } from '../../types';
+import { LiveInteractiveCandleChart } from './LiveInteractiveCandleChart';
+import {
+  INITIAL_MARKETS_DATA,
+  computeRealChartTradeParams,
+  fetchPairLiveCandleSnapshot,
+  getBrokerSpreadForPair,
+  getPairSpecs,
+  globalLiveStream,
+  runLiveCandleBacktest,
+} from '../../utils/liveMarketEngine';
+import {
+  formatDateInUserTz,
+  formatTimeInUserTz,
+  subscribeTimezoneChange,
+} from '../../utils/timezonePreference';
+
+const ACADEMY_PAIRS: CurrencyPair[] = [
+  'EUR/USD',
+  'GBP/USD',
+  'XAU/USD',
+  'USD/JPY',
+  'US30',
+  'BTC/USD',
+];
+
+const BEGINNER_GLOSSARY = [
+  {
+    term: 'Forex & Currency Pair',
+    simple:
+      'Forex is simply exchanging one currency for another (like turning USD into EUR). Every pair shows two currencies: the first is the Base you buy or sell, the second is the Quote price.',
+    example: 'If EUR/USD is 1.1000, 1 Euro costs $1.10 USD. If you expect Euro to get stronger, you BUY. If weaker, you SELL.',
+  },
+  {
+    term: 'Pip (Price Movement Unit)',
+    simple:
+      'A pip is how traders measure price movement. On most FX pairs (EUR/USD, GBP/USD), 1 pip is the 4th decimal (0.0001). On JPY pairs it is the 2nd decimal (0.01). On Gold it is $0.10.',
+    example: 'EUR/USD moving from 1.1000 to 1.1020 is a 20-pip move.',
+  },
+  {
+    term: 'Lot Size (Trade Size)',
+    simple:
+      'Lot size decides how much 1 pip is worth. Start with 0.01 (Micro Lot): 1 pip on EUR/USD ≈ $0.10 (about 13 KES). 0.10 Mini ≈ $1/pip. 1.00 Standard ≈ $10/pip.',
+    example: 'On a 20-pip stop loss with 0.01 lot, your maximum loss is only $2.00.',
+  },
+  {
+    term: 'Bid, Ask & Spread',
+    simple:
+      'Every broker shows two prices: SELL at Bid, BUY at Ask. The tiny gap between them is the Spread — that is the broker fee you pay when opening a trade.',
+    example: 'Lower spreads (during London & New York) cost less than wide spreads during quiet rollover hours.',
+  },
+  {
+    term: 'Leverage & Margin',
+    simple:
+      'Leverage lets a small deposit control a larger position, and Margin is the deposit temporarily locked while a trade is open. High leverage increases profit AND loss speed equally.',
+    example: 'Never use leverage to bet big. Always size by your Stop Loss dollars ($2 max risk for beginners).',
+  },
+  {
+    term: 'Stop Loss (SL) & Take Profit (TP)',
+    simple:
+      'Stop Loss automatically closes a losing trade at a small planned loss. Take Profit automatically banks your winning trade at your target price.',
+    example: 'Risk $2 (SL) to make $6 (TP) = 1:3 Risk-to-Reward. Even winning 4 out of 10 trades still grows your account!',
+  },
+  {
+    term: 'Candlesticks (OHLC)',
+    simple:
+      'One candle tells the price story for a time period (e.g., 15 minutes or 1 hour): Open (start), High (top wick), Low (bottom wick), and Close (finish).',
+    example: 'Green candle = closed higher than it opened (buyers won). Red = closed lower (sellers won). Long wicks = rejection.',
+  },
+  {
+    term: 'BOS, FVG & Liquidity Sweep',
+    simple:
+      'BOS (Break of Structure) confirms the trend broke a key high/low. FVG (Fair Value Gap) is a fast gap price often revisits. Liquidity Sweep is a fake spike past highs/lows that hunts retail stops before reversing.',
+    example: 'Wait for the sweep and displacement close first — never chase the very tip of a giant candle.',
+  },
+];
+
+function badgeForOutcome(outcome: 'TP2_WIN' | 'TP1_BE_SAVE' | 'SL_LOSS' | 'OPEN') {
+  if (outcome === 'TP2_WIN') return { label: 'TP2 Win', cls: 'bg-emerald-500/15 border-emerald-500/35 text-[#00C261]' };
+  if (outcome === 'TP1_BE_SAVE') return { label: 'TP1 + BE', cls: 'bg-sky-500/15 border-sky-500/35 text-sky-300' };
+  if (outcome === 'SL_LOSS') return { label: 'SL Loss', cls: 'bg-rose-500/15 border-rose-500/35 text-rose-300' };
+  return { label: 'Open', cls: 'bg-amber-500/15 border-amber-500/35 text-amber-300' };
+}
 
 export const FxAcademyInteractiveTools: React.FC = () => {
-  const [activeTab, setActiveTab] = useState<'anatomy' | 'trends' | 'patterns'>('anatomy');
-  const [selectedCandleType, setSelectedCandleType] = useState<'bullish' | 'bearish'>('bullish');
+  const [activeTab, setActiveTab] = useState<'chart' | 'basics' | 'anatomy' | 'trends' | 'samples'>('chart');
+  const [selectedPair, setSelectedPair] = useState<CurrencyPair>('EUR/USD');
+  const [selectedTf, setSelectedTf] = useState<Timeframe>('H1');
   const [selectedPart, setSelectedPart] = useState<string>('upper-wick');
+  const [streamState, setStreamState] = useState(() => globalLiveStream.getState());
+  const [liveOverrideBars, setLiveOverrideBars] = useState<
+    Array<{ time: number; open: number; high: number; low: number; close: number }> | null
+  >(null);
+  const [tzTick, setTzTick] = useState<number>(0);
 
-  // Trend samples with real candles
-  const [activeTrend, setActiveTrend] = useState<'uptrend' | 'downtrend' | 'range'>('uptrend');
+  // Interactive Beginner Pip & Lot Calculator state
+  const [calcBalance, setCalcBalance] = useState<number>(100);
+  const [calcRiskPct, setCalcRiskPct] = useState<number>(2);
+  const [calcSlPips, setCalcSlPips] = useState<number>(20);
+  const [calcTpPips, setCalcTpPips] = useState<number>(60);
 
-  const uptrendCandles: CandleData[] = [
-    { id: 1, open: 1.1220, high: 1.1245, low: 1.1215, close: 1.1240, label: 'Higher Low 1' },
-    { id: 2, open: 1.1240, high: 1.1265, low: 1.1235, close: 1.1260, label: 'Higher High 1' },
-    { id: 3, open: 1.1260, high: 1.1262, low: 1.1245, close: 1.1248, label: 'Pullback' },
-    { id: 4, open: 1.1248, high: 1.1275, low: 1.1246, close: 1.1270, label: 'Higher Low 2' },
-    { id: 5, open: 1.1270, high: 1.1300, low: 1.1268, close: 1.1295, label: 'Higher High 2' },
-    { id: 6, open: 1.1295, high: 1.1298, low: 1.1278, close: 1.1282, label: 'Higher Low 3' },
-    { id: 7, open: 1.1282, high: 1.1330, low: 1.1280, close: 1.1325, label: 'Higher High 3' },
-  ];
+  useEffect(() => {
+    const unsub = globalLiveStream.subscribe((next) => setStreamState(next));
+    const unsubTz = subscribeTimezoneChange(() => setTzTick((n) => n + 1));
+    return () => {
+      unsub();
+      unsubTz();
+    };
+  }, []);
 
-  const downtrendCandles: CandleData[] = [
-    { id: 1, open: 1.1340, high: 1.1350, low: 1.1315, close: 1.1320, label: 'Lower High 1' },
-    { id: 2, open: 1.1320, high: 1.1325, low: 1.1285, close: 1.1290, label: 'Lower Low 1' },
-    { id: 3, open: 1.1290, high: 1.1308, low: 1.1288, close: 1.1305, label: 'Pullback Rally' },
-    { id: 4, open: 1.1305, high: 1.1310, low: 1.1260, close: 1.1265, label: 'Lower High 2' },
-    { id: 5, open: 1.1265, high: 1.1270, low: 1.1230, close: 1.1235, label: 'Lower Low 2' },
-    { id: 6, open: 1.1235, high: 1.1252, low: 1.1232, close: 1.1248, label: 'Lower High 3' },
-    { id: 7, open: 1.1248, high: 1.1250, low: 1.1190, close: 1.1195, label: 'Lower Low 3' },
-  ];
+  useEffect(() => {
+    let active = true;
+    fetchPairLiveCandleSnapshot(selectedPair, selectedTf)
+      .then((snap) => {
+        if (active && snap?.candles && snap.candles.length >= 15) {
+          setLiveOverrideBars(snap.candles);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [selectedPair, selectedTf]);
 
-  const rangeCandles: CandleData[] = [
-    { id: 1, open: 1.1240, high: 1.1270, low: 1.1238, close: 1.1265, label: 'Resistance Test' },
-    { id: 2, open: 1.1265, high: 1.1268, low: 1.1240, close: 1.1242, label: 'Support Drop' },
-    { id: 3, open: 1.1242, high: 1.1272, low: 1.1240, close: 1.1268, label: 'Resistance Bounce' },
-    { id: 4, open: 1.1268, high: 1.1270, low: 1.1241, close: 1.1244, label: 'Support Test' },
-    { id: 5, open: 1.1244, high: 1.1271, low: 1.1240, close: 1.1266, label: 'Range High' },
-    { id: 6, open: 1.1266, high: 1.1268, low: 1.1239, close: 1.1241, label: 'Range Low' },
-  ];
+  const activeMarket = useMemo(() => {
+    return (
+      streamState.markets.find((m) => m.pair === selectedPair) ||
+      INITIAL_MARKETS_DATA.find((m) => m.pair === selectedPair) ||
+      INITIAL_MARKETS_DATA[0]
+    );
+  }, [streamState.markets, selectedPair]);
 
-  const patterns = [
-    {
-      id: 'hammer',
-      name: 'The Bullish Hammer / Pinbar',
-      type: 'Bullish Reversal',
-      description: 'Small real body near the top of the candle with a long lower wick at least 2 to 3 times the body size. Indicates sellers pushed price down, but aggressive institutional buyers rejected the lows.',
-      candles: [
-        { id: 1, open: 1.1270, high: 1.1272, low: 1.1240, close: 1.1245, label: 'Downtrend' },
-        { id: 2, open: 1.1245, high: 1.1250, low: 1.1210, close: 1.1248, label: 'Hammer (Rejection Wick)', annotation: 'Buy Signal', annotationType: 'entry' as const },
-        { id: 3, open: 1.1248, high: 1.1285, low: 1.1245, close: 1.1280, label: 'Bullish Confirmation' },
-      ],
-      trendType: 'bullish' as const,
-      entry: 1.1250,
-      sl: 1.1208,
-      tp: 1.1300,
-    },
-    {
-      id: 'shooting-star',
-      name: 'The Shooting Star / Exhaustion Wick',
-      type: 'Bearish Reversal',
-      description: 'Small body at the bottom with a tall upper wick. This is the hallmark of the Tower Top! Buyers sprinted upward, but hit an institutional sell wall and collapsed before candle close.',
-      candles: [
-        { id: 1, open: 1.3500, high: 1.3545, low: 1.3495, close: 1.3540, label: 'Rally' },
-        { id: 2, open: 1.3540, high: 1.3585, low: 1.3535, close: 1.3538, label: 'Shooting Star', annotation: 'Sell Signal', annotationType: 'warning' as const },
-        { id: 3, open: 1.3538, high: 1.3540, low: 1.3490, close: 1.3495, label: 'Bearish Drop' },
-      ],
-      trendType: 'bearish' as const,
-      entry: 1.3535,
-      sl: 1.3590,
-      tp: 1.3440,
-    },
-    {
-      id: 'bullish-engulfing',
-      name: 'Bullish Engulfing',
-      type: 'Bullish Continuation / Reversal',
-      description: 'A small red candle is completely swallowed (engulfed) from head to toe by a large, powerful green candle. Signals an overwhelming takeover by buyers.',
-      candles: [
-        { id: 1, open: 158.20, high: 158.25, low: 157.95, close: 158.00, label: 'Red Candle' },
-        { id: 2, open: 157.98, high: 158.50, low: 157.92, close: 158.45, label: 'Engulfing Green', annotation: 'Strong Long', annotationType: 'entry' as const },
-        { id: 3, open: 158.45, high: 158.80, low: 158.40, close: 158.75, label: 'Continuation' },
-      ],
-      trendType: 'bullish' as const,
-      entry: 158.45,
-      sl: 157.88,
-      tp: 159.20,
-    },
-  ];
+  const specs = useMemo(() => getPairSpecs(selectedPair), [selectedPair]);
+
+  const liveBars = useMemo(() => {
+    if (liveOverrideBars && liveOverrideBars.length >= 15) return liveOverrideBars;
+    if (selectedTf === 'H1' && activeMarket.h1Candles && activeMarket.h1Candles.length >= 15) {
+      return activeMarket.h1Candles;
+    }
+    return activeMarket.candles || [];
+  }, [liveOverrideBars, selectedTf, activeMarket]);
+
+  const liveTrade = useMemo(() => {
+    return computeRealChartTradeParams({
+      targetPair: selectedPair,
+      targetTf: selectedTf,
+      targetBroker: 'fxpesa',
+      price: activeMarket.price,
+      ema20: activeMarket.ema20,
+      ema50: activeMarket.ema50,
+      rsi: activeMarket.rsi,
+      atrPips: activeMarket.atrPips,
+      candles: liveBars,
+      h1Candles: activeMarket.h1Candles,
+    });
+  }, [selectedPair, selectedTf, activeMarket, liveBars]);
+
+  // Real latest closed candle for Candle Anatomy tab
+  const realLatestCandle = useMemo(() => {
+    const arr = activeMarket.h1Candles && activeMarket.h1Candles.length >= 2 ? activeMarket.h1Candles : liveBars;
+    const c = arr[arr.length - 2] || arr[arr.length - 1];
+    if (!c) return null;
+    const isBull = c.close >= c.open;
+    const bodyPips = Math.abs(c.close - c.open) * specs.pipMultiplier;
+    const upperWick = (c.high - Math.max(c.open, c.close)) * specs.pipMultiplier;
+    const lowerWick = (Math.min(c.open, c.close) - c.low) * specs.pipMultiplier;
+    return { ...c, isBull, bodyPips, upperWick, lowerWick };
+  }, [activeMarket.h1Candles, liveBars, specs.pipMultiplier]);
+
+  // Real multi-pair trend classification for Live Trends tab
+  const realTrends = useMemo(() => {
+    return streamState.markets.map((m) => {
+      const gapPct = m.ema50 > 0 ? ((m.ema20 - m.ema50) / m.ema50) * 100 : 0;
+      const state: 'UPTREND' | 'DOWNTREND' | 'RANGE' =
+        m.ema20 > m.ema50 && Math.abs(gapPct) >= 0.03
+          ? 'UPTREND'
+          : m.ema20 < m.ema50 && Math.abs(gapPct) >= 0.03
+          ? 'DOWNTREND'
+          : 'RANGE';
+      return { market: m, state, gapPct };
+    });
+  }, [streamState.markets]);
+
+  // Real historical setup samples scanned across all 6 academy pairs
+  const realSampleCards = useMemo(() => {
+    return ACADEMY_PAIRS.map((pair) => {
+      const m =
+        streamState.markets.find((x) => x.pair === pair) ||
+        INITIAL_MARKETS_DATA.find((x) => x.pair === pair)!;
+      const bars = m.h1Candles && m.h1Candles.length >= 45 ? m.h1Candles : m.candles;
+      const bt = runLiveCandleBacktest({
+        pair,
+        candles: bars,
+        h1Candles: m.h1Candles,
+        atrPips: m.atrPips,
+        brokerSpread: getBrokerSpreadForPair(pair, 'fxpesa'),
+      });
+      return { pair, market: m, bt, decimals: getPairSpecs(pair).decimals };
+    });
+  }, [streamState.markets]);
+
+  // Beginner calculator outputs
+  const riskUsd = Math.max(0.5, (calcBalance * calcRiskPct) / 100);
+  const pipValPerStandardLot = specs.isJpy ? 9.1 : specs.isGold ? 10 : specs.isIndex ? 1 : 10;
+  const recommendedLot = Math.max(
+    0.01,
+    Number((riskUsd / Math.max(1, calcSlPips * pipValPerStandardLot)).toFixed(2))
+  );
+  const potentialRewardUsd = Number((riskUsd * (calcTpPips / Math.max(1, calcSlPips))).toFixed(2));
+  const rrRatio = (calcTpPips / Math.max(1, calcSlPips)).toFixed(1);
+
+  void tzTick;
 
   return (
-    <div className="space-y-6">
-      {/* Top Header Bar */}
-      <div className="p-4 sm:p-6 rounded-3xl bg-slate-900/90 border border-[#D4AF37]/30 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2 text-xs font-mono font-bold text-[#D4AF37] uppercase tracking-wider">
-            <CandlestickChart className="w-4 h-4" />
-            <span>Beginner Foundation Lab</span>
+    <div className="space-y-6 tabular-nums">
+      {/* Header Bar + 5 Full Pillar 01 Tabs */}
+      <div className="p-5 sm:p-6 rounded-2xl bg-[#0C1220] border border-slate-800/80 space-y-4">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2 text-xs font-mono font-semibold text-[#D4AF37]">
+              <CandlestickChart className="w-4 h-4" />
+              <span>Pillar 01 · Independent Beginner-to-Pro Academy</span>
+            </div>
+            <h2 className="text-xl sm:text-2xl font-bold text-white tracking-tight">
+              Real Chart Academy, Basics &amp; Live Samples
+            </h2>
+            <p className="text-xs sm:text-sm text-slate-400 max-w-2xl">
+              Learn directly on real live OHLC market candles — zero cartoon fake charts. Explore real trend structures, past closed trade samples, live pip math, and candle anatomy.
+            </p>
           </div>
-          <h2 className="text-xl sm:text-2xl font-black text-white mt-1">
-            Interactive Candlestick Anatomy & Market Structure
-          </h2>
-          <p className="text-xs sm:text-sm text-slate-400 mt-1">
-            Learn the language of Japanese candlesticks from scratch. Understand what every wick, body, and trend swing actually means.
-          </p>
         </div>
 
-        {/* Mode Tabs */}
-        <div className="flex items-center gap-2 p-1.5 rounded-2xl bg-slate-950 border border-slate-800">
-          <button
-            onClick={() => setActiveTab('anatomy')}
-            className={`px-3 sm:px-4 py-2 rounded-xl text-xs font-mono font-bold transition flex items-center gap-1.5 ${
-              activeTab === 'anatomy'
-                ? 'bg-[#D4AF37] text-black shadow-[0_0_12px_rgba(212,175,55,0.4)]'
-                : 'text-slate-400 hover:text-white'
-            }`}
-          >
-            <BookOpen className="w-3.5 h-3.5" />
-            <span>Candle Anatomy</span>
-          </button>
-
-          <button
-            onClick={() => setActiveTab('trends')}
-            className={`px-3 sm:px-4 py-2 rounded-xl text-xs font-mono font-bold transition flex items-center gap-1.5 ${
-              activeTab === 'trends'
-                ? 'bg-[#D4AF37] text-black shadow-[0_0_12px_rgba(212,175,55,0.4)]'
-                : 'text-slate-400 hover:text-white'
-            }`}
-          >
-            <TrendingUp className="w-3.5 h-3.5" />
-            <span>Trend Structure</span>
-          </button>
-
-          <button
-            onClick={() => setActiveTab('patterns')}
-            className={`px-3 sm:px-4 py-2 rounded-xl text-xs font-mono font-bold transition flex items-center gap-1.5 ${
-              activeTab === 'patterns'
-                ? 'bg-[#D4AF37] text-black shadow-[0_0_12px_rgba(212,175,55,0.4)]'
-                : 'text-slate-400 hover:text-white'
-            }`}
-          >
-            <Sparkles className="w-3.5 h-3.5" />
-            <span>Pattern Dictionary</span>
-          </button>
+        <div className="flex items-center gap-1.5 flex-wrap pt-2 border-t border-slate-800/70">
+          {([
+            { id: 'chart', label: 'Real Chart Lab', icon: <Activity className="w-3.5 h-3.5" /> },
+            { id: 'basics', label: 'Basics & Pip Math', icon: <Calculator className="w-3.5 h-3.5" /> },
+            { id: 'anatomy', label: 'Candle Anatomy', icon: <BookOpen className="w-3.5 h-3.5" /> },
+            { id: 'trends', label: 'Live Trends', icon: <TrendingUp className="w-3.5 h-3.5" /> },
+            { id: 'samples', label: 'Real Trade Samples', icon: <History className="w-3.5 h-3.5" /> },
+          ] as const).map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setActiveTab(tab.id)}
+              className={`min-h-[36px] px-3 py-1.5 rounded-xl text-xs font-mono font-semibold transition inline-flex items-center gap-1.5 whitespace-nowrap ${
+                activeTab === tab.id
+                  ? 'bg-[#D4AF37] text-black'
+                  : 'bg-[#070A11] text-slate-400 hover:text-white border border-slate-800'
+              }`}
+            >
+              {tab.icon}
+              <span>{tab.label}</span>
+            </button>
+          ))}
         </div>
       </div>
 
-      {/* TAB 1: INTERACTIVE CANDLE ANATOMY */}
-      {activeTab === 'anatomy' && (
-        <div className="rounded-3xl bg-slate-900/90 border border-[#D4AF37]/40 p-6 sm:p-8 space-y-6 shadow-2xl animate-in fade-in duration-300">
-          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-slate-800 pb-4">
-            <div>
-              <h3 className="text-xl sm:text-2xl font-black text-white">
-                The 4 Coordinates of Every Candlestick (OHLC)
-              </h3>
-              <p className="text-xs sm:text-sm text-slate-300 mt-1">
-                Every candle represents a specific timeframe (e.g. 15 minutes). Tap either candle type or hover over its parts below.
-              </p>
+      {/* TAB 1 (DEFAULT): LIVE REAL CHART LAB */}
+      {activeTab === 'chart' && (
+        <div className="p-5 sm:p-6 rounded-2xl bg-[#0C1220] border border-slate-800/80 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono">
+            <div className="flex items-center gap-1.5 flex-wrap">
+              {ACADEMY_PAIRS.map((p) => (
+                <button
+                  key={p}
+                  type="button"
+                  onClick={() => {
+                    setSelectedPair(p);
+                    setLiveOverrideBars(null);
+                  }}
+                  className={`min-h-[32px] px-2.5 py-1 rounded-lg border transition whitespace-nowrap ${
+                    selectedPair === p
+                      ? 'bg-[#D4AF37]/15 border-[#D4AF37]/50 text-[#F3D36B] font-semibold'
+                      : 'bg-[#070A11] border-slate-800 text-slate-400 hover:text-white'
+                  }`}
+                >
+                  {p}
+                </button>
+              ))}
             </div>
-
-            <div className="flex items-center gap-2 p-1 rounded-xl bg-slate-950 border border-slate-800">
-              <button
-                onClick={() => setSelectedCandleType('bullish')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-mono font-bold transition ${
-                  selectedCandleType === 'bullish'
-                    ? 'bg-emerald-500 text-black'
-                    : 'text-slate-400 hover:text-white'
-                }`}
-              >
-                Bullish (Green / Buyers)
-              </button>
-              <button
-                onClick={() => setSelectedCandleType('bearish')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-mono font-bold transition ${
-                  selectedCandleType === 'bearish'
-                    ? 'bg-red-500 text-white'
-                    : 'text-slate-400 hover:text-white'
-                }`}
-              >
-                Bearish (Red / Sellers)
-              </button>
+            <div className="flex items-center gap-1">
+              {(['M15', 'H1', 'H4'] as const).map((tf) => (
+                <button
+                  key={tf}
+                  type="button"
+                  onClick={() => {
+                    setSelectedTf(tf);
+                    setLiveOverrideBars(null);
+                  }}
+                  className={`min-h-[32px] px-2.5 py-1 rounded-lg border transition ${
+                    selectedTf === tf
+                      ? 'bg-[#00C261]/15 border-[#00C261]/50 text-[#00C261] font-semibold'
+                      : 'bg-[#070A11] border-slate-800 text-slate-400 hover:text-white'
+                  }`}
+                >
+                  {tf}
+                </button>
+              ))}
             </div>
           </div>
 
-          {/* Interactive Visual Anatomy Canvas */}
-          <div className="grid grid-cols-1 md:grid-cols-12 gap-8 items-center">
-            {/* SVG Illustration (5 cols) */}
-            <div className="md:col-span-5 flex justify-center p-6 rounded-2xl bg-[#080C14] border border-slate-800">
-              <svg width="220" height="320" viewBox="0 0 220 320" className="select-none">
-                {/* Wicks */}
-                <line
-                  x1="110"
-                  y1="30"
-                  x2="110"
-                  y2="290"
-                  stroke={selectedCandleType === 'bullish' ? '#00E676' : '#FF5252'}
-                  strokeWidth="3.5"
-                  strokeLinecap="round"
-                />
-
-                {/* Candle Body */}
-                <rect
-                  x="60"
-                  y={selectedCandleType === 'bullish' ? '90' : '90'}
-                  width="100"
-                  height="140"
-                  rx="6"
-                  fill={selectedCandleType === 'bullish' ? '#00E676' : '#FF5252'}
-                  stroke="#FFFFFF"
-                  strokeWidth="1.5"
-                  className="cursor-pointer transition-transform hover:scale-[1.02]"
-                  onClick={() => setSelectedPart('body')}
-                />
-
-                {/* HIGH Callout */}
-                <circle cx="110" cy="30" r="5" fill="#FACC15" className="cursor-pointer" onClick={() => setSelectedPart('high')} />
-                <text x="125" y="34" fill="#FACC15" fontSize="11" fontFamily="monospace" fontWeight="bold">
-                  HIGH (1.1310)
-                </text>
-
-                {/* CLOSE or OPEN Top */}
-                <circle cx="110" cy="90" r="4.5" fill="#FFFFFF" className="cursor-pointer" onClick={() => setSelectedPart(selectedCandleType === 'bullish' ? 'close' : 'open')} />
-                <text x="125" y="94" fill="#FFFFFF" fontSize="11" fontFamily="monospace" fontWeight="bold">
-                  {selectedCandleType === 'bullish' ? 'CLOSE (1.1290)' : 'OPEN (1.1290)'}
-                </text>
-
-                {/* OPEN or CLOSE Bottom */}
-                <circle cx="110" cy="230" r="4.5" fill="#FFFFFF" className="cursor-pointer" onClick={() => setSelectedPart(selectedCandleType === 'bullish' ? 'open' : 'close')} />
-                <text x="125" y="234" fill="#FFFFFF" fontSize="11" fontFamily="monospace" fontWeight="bold">
-                  {selectedCandleType === 'bullish' ? 'OPEN (1.1250)' : 'CLOSE (1.1250)'}
-                </text>
-
-                {/* LOW Callout */}
-                <circle cx="110" cy="290" r="5" fill="#38BDF8" className="cursor-pointer" onClick={() => setSelectedPart('low')} />
-                <text x="125" y="294" fill="#38BDF8" fontSize="11" fontFamily="monospace" fontWeight="bold">
-                  LOW (1.1230)
-                </text>
-
-                {/* Upper Wick label */}
-                <text
-                  x="20"
-                  y="60"
-                  fill="#94A3B8"
-                  fontSize="10"
-                  fontFamily="monospace"
-                  cursor="pointer"
-                  onClick={() => setSelectedPart('upper-wick')}
-                >
-                  Upper Wick →
-                </text>
-
-                {/* Real Body label */}
-                <text
-                  x="15"
-                  y="160"
-                  fill="#94A3B8"
-                  fontSize="10"
-                  fontFamily="monospace"
-                  cursor="pointer"
-                  onClick={() => setSelectedPart('body')}
-                >
-                  Real Body →
-                </text>
-
-                {/* Lower Wick label */}
-                <text
-                  x="20"
-                  y="260"
-                  fill="#94A3B8"
-                  fontSize="10"
-                  fontFamily="monospace"
-                  cursor="pointer"
-                  onClick={() => setSelectedPart('lower-wick')}
-                >
-                  Lower Wick →
-                </text>
-              </svg>
-            </div>
-
-            {/* Interactive Explanations (7 cols) */}
-            <div className="md:col-span-7 space-y-4">
-              <div className="p-4 rounded-2xl bg-slate-950 border border-slate-800 space-y-2">
-                <span className="text-[11px] font-mono font-bold text-[#D4AF37] uppercase">
-                  Select A Candlestick Feature:
-                </span>
-                <div className="flex flex-wrap gap-2">
-                  {[
-                    { id: 'upper-wick', label: 'Upper Wick (Shadow)' },
-                    { id: 'body', label: 'Real Body' },
-                    { id: 'lower-wick', label: 'Lower Wick (Shadow)' },
-                    { id: 'high', label: 'Highest Price (H)' },
-                    { id: 'low', label: 'Lowest Price (L)' },
-                    { id: 'open', label: 'Opening Price (O)' },
-                    { id: 'close', label: 'Closing Price (C)' },
-                  ].map((p) => (
-                    <button
-                      key={p.id}
-                      onClick={() => setSelectedPart(p.id)}
-                      className={`px-3 py-1.5 rounded-xl font-mono text-xs font-bold transition border ${
-                        selectedPart === p.id
-                          ? 'bg-[#D4AF37] text-black border-[#D4AF37]'
-                          : 'bg-slate-900 text-slate-400 border-slate-800 hover:text-white'
-                      }`}
-                    >
-                      {p.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Dynamic Feature Details */}
-              <div className="p-5 rounded-2xl bg-slate-950/80 border border-slate-800 space-y-3">
-                {selectedPart === 'upper-wick' && (
-                  <div className="space-y-2">
-                    <h4 className="text-base font-bold text-[#D4AF37]">The Upper Wick: Selling Pressure & Rejection</h4>
-                    <p className="text-xs text-slate-300 leading-relaxed">
-                      The upper wick shows how high buyers managed to push price during this candle timeframe before sellers intervened.
-                      A long upper wick indicates strong seller rejection at resistance. This is how the Tower Top traps retail buyers!
-                    </p>
-                    <div className="p-2.5 rounded-xl bg-red-950/40 border border-red-800/40 text-xs text-red-200">
-                      <strong>Pro Rule:</strong> If upper wick is more than 2x the body, buyers are exhausted. Do NOT buy!
-                    </div>
-                  </div>
-                )}
-
-                {selectedPart === 'body' && (
-                  <div className="space-y-2">
-                    <h4 className="text-base font-bold text-emerald-400">The Real Body: Institutional Conviction</h4>
-                    <p className="text-xs text-slate-300 leading-relaxed">
-                      The real body is the colored rectangle measuring the difference between the Open and Close. A large green body signifies decisive institutional buying (demand). A large red body signifies aggressive institutional distribution (supply).
-                    </p>
-                    <div className="p-2.5 rounded-xl bg-emerald-950/40 border border-emerald-800/40 text-xs text-emerald-200">
-                      <strong>Pro Rule:</strong> When a candle body closes cleanly through a key level or 20 EMA, the breakout is confirmed.
-                    </div>
-                  </div>
-                )}
-
-                {selectedPart === 'lower-wick' && (
-                  <div className="space-y-2">
-                    <h4 className="text-base font-bold text-cyan-400">The Lower Wick: Buying Pressure & Absorption</h4>
-                    <p className="text-xs text-slate-300 leading-relaxed">
-                      Shows the absolute lowest point sellers reached before being overpowered by buyers. A long lower wick at a support floor or 50 EMA is a classic Bullish Hammer / Pinbar setup.
-                    </p>
-                    <div className="p-2.5 rounded-xl bg-cyan-950/40 border border-cyan-800/40 text-xs text-cyan-200">
-                      <strong>Pro Rule:</strong> Buy orders placed immediately above the high of a long lower-wick pinbar offer 1:3+ RRR!
-                    </div>
-                  </div>
-                )}
-
-                {(selectedPart === 'high' || selectedPart === 'low' || selectedPart === 'open' || selectedPart === 'close') && (
-                  <div className="space-y-2">
-                    <h4 className="text-base font-bold text-white uppercase font-mono">
-                      Coordinate: {selectedPart.toUpperCase()}
-                    </h4>
-                    <p className="text-xs text-slate-300 leading-relaxed">
-                      {selectedPart === 'open' && 'The price at the exact moment the candle timeframe began (e.g. at 10:00:00 AM).'}
-                      {selectedPart === 'close' && 'The final price when the candle timeframe finished (e.g. at 10:14:59 AM).'}
-                      {selectedPart === 'high' && 'The absolute peak price traded across the entire 15 minutes.'}
-                      {selectedPart === 'low' && 'The absolute bottom price traded across the entire 15 minutes.'}
-                    </p>
-                    <div className="p-2.5 rounded-xl bg-slate-900 border border-slate-800 text-xs font-mono text-[#D4AF37]">
-                      In MT4/MT5 and TradingView, these 4 coordinates define every pip, chart indicator, and mathematical algorithm.
-                    </div>
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* TAB 2: TREND STRUCTURE WITH REAL CANDLES */}
-      {activeTab === 'trends' && (
-        <div className="rounded-3xl bg-slate-900/90 border border-[#D4AF37]/40 p-6 sm:p-8 space-y-6 shadow-2xl animate-in fade-in duration-300">
-          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-slate-800 pb-4">
-            <div>
-              <h3 className="text-xl sm:text-2xl font-black text-white">
-                Market Structure: How Trends Look with Candlesticks
-              </h3>
-              <p className="text-xs sm:text-sm text-slate-300 mt-1">
-                Markets never move in straight lines. They breathe in waves of Higher Highs & Higher Lows (Uptrend) or Lower Highs & Lower Lows (Downtrend).
-              </p>
-            </div>
-
-            <div className="flex items-center gap-2 p-1 rounded-xl bg-slate-950 border border-slate-800">
-              <button
-                onClick={() => setActiveTrend('uptrend')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-mono font-bold transition ${
-                  activeTrend === 'uptrend' ? 'bg-emerald-500 text-black' : 'text-slate-400 hover:text-white'
-                }`}
-              >
-                Bullish Uptrend (HH + HL)
-              </button>
-              <button
-                onClick={() => setActiveTrend('downtrend')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-mono font-bold transition ${
-                  activeTrend === 'downtrend' ? 'bg-red-500 text-white' : 'text-slate-400 hover:text-white'
-                }`}
-              >
-                Bearish Downtrend (LH + LL)
-              </button>
-              <button
-                onClick={() => setActiveTrend('range')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-mono font-bold transition ${
-                  activeTrend === 'range' ? 'bg-[#D4AF37] text-black' : 'text-slate-400 hover:text-white'
-                }`}
-              >
-                Sideways Range (Consolidation)
-              </button>
-            </div>
-          </div>
-
-          {/* Candlestick Visualizer */}
-          <CandlestickVisualizer
-            title={
-              activeTrend === 'uptrend'
-                ? 'Bullish Market Structure: Higher Highs & Higher Lows'
-                : activeTrend === 'downtrend'
-                ? 'Bearish Market Structure: Lower Highs & Lower Lows'
-                : 'Consolidation Range: Equal Highs & Equal Lows'
-            }
-            subtitle="Look how candles alternate between impulse expansion and corrective pullbacks"
-            candles={
-              activeTrend === 'uptrend'
-                ? uptrendCandles
-                : activeTrend === 'downtrend'
-                ? downtrendCandles
-                : rangeCandles
-            }
-            trendType={activeTrend === 'uptrend' ? 'bullish' : activeTrend === 'downtrend' ? 'bearish' : 'range'}
-            trendline={
-              activeTrend === 'uptrend'
-                ? { startIndex: 0, startPrice: 1.1215, endIndex: 5, endPrice: 1.1278, label: 'Trendline Dynamic Support' }
-                : activeTrend === 'downtrend'
-                ? { startIndex: 0, startPrice: 1.1350, endIndex: 5, endPrice: 1.1252, label: 'Trendline Dynamic Resistance' }
-                : undefined
-            }
-            supportLevel={activeTrend === 'range' ? 1.1240 : undefined}
-            resistanceLevel={activeTrend === 'range' ? 1.1270 : undefined}
+          <LiveInteractiveCandleChart
+            pair={selectedPair}
+            timeframe={selectedTf}
+            candles={liveBars}
+            livePrice={activeMarket.price}
+            ema20={activeMarket.ema20}
+            ema50={activeMarket.ema50}
+            entryPrice={liveTrade.entryPrice}
+            stopLoss={liveTrade.stopLoss}
+            tp1={liveTrade.tp1}
+            tp2={liveTrade.tp2}
+            direction={liveTrade.direction}
+            change24hPct={activeMarket.change24hPct}
+            lotSize={liveTrade.lotSize}
+            riskUsd={liveTrade.actualRiskUsd}
+            broker="fxpesa"
+            brokerSpread={getBrokerSpreadForPair(selectedPair, 'fxpesa')}
+            executionReadiness={liveTrade.executionReadiness}
+            executionReadinessReason={liveTrade.executionReadinessReason}
+            bosAnalysis={activeMarket.bosAnalysis}
+            onCandlePriceChange={() => {}}
+            onResetToLiveStream={() => {}}
           />
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-2">
-            <div className="p-4 rounded-2xl bg-slate-950 border border-slate-800 space-y-1 text-xs">
-              <strong className="text-white font-mono block text-[#D4AF37]">
-                1. What Total Beginners Do:
-              </strong>
-              <p className="text-slate-400">
-                Beginners buy at the very top of green candles because they see price going up fast. They get stopped out during the pullback.
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs leading-relaxed">
+            <div className="p-4 rounded-xl bg-[#070A11] border border-slate-800/80 space-y-1">
+              <span className="font-mono text-[11px] font-semibold text-sky-300 block">
+                Step 1 · Check Trend Direction
+              </span>
+              <p className="text-slate-300">
+                {activeMarket.ema20 > activeMarket.ema50
+                  ? `${selectedPair} is in an uptrend right now (20 EMA ${activeMarket.ema20.toFixed(specs.decimals)} above 50 EMA ${activeMarket.ema50.toFixed(specs.decimals)}). Focus on BUY pullbacks.`
+                  : `${selectedPair} is in a downtrend right now (20 EMA ${activeMarket.ema20.toFixed(specs.decimals)} below 50 EMA ${activeMarket.ema50.toFixed(specs.decimals)}). Focus on SELL rallies.`}
               </p>
             </div>
-
-            <div className="p-4 rounded-2xl bg-slate-950 border border-slate-800 space-y-1 text-xs">
-              <strong className="text-white font-mono block text-emerald-400">
-                2. What Institutional Snipers Do:
-              </strong>
-              <p className="text-slate-400">
-                Snipers wait patiently for the pullback to form a Higher Low touching the dynamic trendline or 50 EMA, then buy with tiny risk.
+            <div className="p-4 rounded-xl bg-[#070A11] border border-slate-800/80 space-y-1">
+              <span className="font-mono text-[11px] font-semibold text-[#D4AF37] block">
+                Step 2 · Planned Levels on Screen
+              </span>
+              <p className="text-slate-300 font-mono">
+                {liveTrade.direction} @ <strong className="text-white">{liveTrade.entryPrice}</strong> · SL{' '}
+                <strong className="text-rose-400">{liveTrade.stopLoss}</strong> · TP2{' '}
+                <strong className="text-[#00C261]">{liveTrade.tp2}</strong> ({liveTrade.riskReward})
               </p>
             </div>
-
-            <div className="p-4 rounded-2xl bg-slate-950 border border-slate-800 space-y-1 text-xs">
-              <strong className="text-white font-mono block text-cyan-400">
-                3. The $2 Golden Rule:
-              </strong>
-              <p className="text-slate-400">
-                Never risk more than $2 per setup. When you catch a Higher Low in an uptrend, your $2 can return $6 to $10 in clean profit!
-              </p>
+            <div className="p-4 rounded-xl bg-[#070A11] border border-slate-800/80 space-y-1">
+              <span className="font-mono text-[11px] font-semibold text-[#00C261] block">
+                Step 3 · Beginner Verdict
+              </span>
+              <p className="text-slate-300">{liveTrade.executionReadinessReason || 'Check RSI and wait for a clean close near EMA 20 before entering.'}</p>
             </div>
           </div>
         </div>
       )}
 
-      {/* TAB 3: PATTERN DICTIONARY */}
-      {activeTab === 'patterns' && (
-        <div className="space-y-6 animate-in fade-in duration-300">
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            {patterns.map((pat) => (
-              <div
-                key={pat.id}
-                className="p-5 rounded-3xl bg-slate-900/90 border border-slate-800 hover:border-[#D4AF37]/50 transition space-y-4 flex flex-col justify-between"
+      {/* TAB 2: BEGINNER BASICS, GLOSSARY & LIVE PIP/LOT CALCULATOR */}
+      {activeTab === 'basics' && (
+        <div className="space-y-6">
+          <div className="p-5 sm:p-6 rounded-2xl bg-[#0C1220] border border-slate-800/80 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="text-base sm:text-lg font-bold text-white">
+                  Interactive Beginner Risk &amp; Lot Size Calculator
+                </h3>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  Change your account balance and stop loss to see the exact safe lot size for {selectedPair}.
+                </p>
+              </div>
+              <select
+                value={selectedPair}
+                onChange={(e) => setSelectedPair(e.target.value as CurrencyPair)}
+                className="min-h-[36px] px-3 rounded-lg bg-[#070A11] border border-slate-800 text-xs font-mono text-white outline-none"
               >
-                <div className="space-y-3">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-slate-800 text-[#D4AF37] font-bold">
-                      {pat.type}
-                    </span>
-                    <span className="text-xs font-mono text-emerald-400 font-bold">High Accuracy</span>
-                  </div>
+                {ACADEMY_PAIRS.map((p) => (
+                  <option key={p} value={p} className="bg-[#0C1220]">
+                    {p} (Live {streamState.markets.find((m) => m.pair === p)?.price ?? ''})
+                  </option>
+                ))}
+              </select>
+            </div>
 
-                  <h4 className="text-lg font-bold text-white">{pat.name}</h4>
-                  <p className="text-xs text-slate-300 leading-relaxed">{pat.description}</p>
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 text-xs font-mono">
+              <label className="space-y-1">
+                <span className="text-slate-400 block">Account Balance ($)</span>
+                <input
+                  type="number"
+                  min={10}
+                  value={calcBalance}
+                  onChange={(e) => setCalcBalance(Math.max(10, Number(e.target.value) || 0))}
+                  className="w-full px-3 py-2 rounded-xl bg-[#070A11] border border-slate-800 focus:border-[#D4AF37] text-white outline-none"
+                />
+              </label>
+              <label className="space-y-1">
+                <span className="text-slate-400 block">Risk Per Trade (%)</span>
+                <input
+                  type="number"
+                  min={0.5}
+                  max={10}
+                  step={0.5}
+                  value={calcRiskPct}
+                  onChange={(e) => setCalcRiskPct(Math.max(0.5, Math.min(10, Number(e.target.value) || 1)))}
+                  className="w-full px-3 py-2 rounded-xl bg-[#070A11] border border-slate-800 focus:border-[#D4AF37] text-white outline-none"
+                />
+              </label>
+              <label className="space-y-1">
+                <span className="text-slate-400 block">Stop Loss (Pips)</span>
+                <input
+                  type="number"
+                  min={5}
+                  value={calcSlPips}
+                  onChange={(e) => setCalcSlPips(Math.max(5, Number(e.target.value) || 10))}
+                  className="w-full px-3 py-2 rounded-xl bg-[#070A11] border border-slate-800 focus:border-[#D4AF37] text-white outline-none"
+                />
+              </label>
+              <label className="space-y-1">
+                <span className="text-slate-400 block">Take Profit (Pips)</span>
+                <input
+                  type="number"
+                  min={5}
+                  value={calcTpPips}
+                  onChange={(e) => setCalcTpPips(Math.max(5, Number(e.target.value) || 10))}
+                  className="w-full px-3 py-2 rounded-xl bg-[#070A11] border border-slate-800 focus:border-[#D4AF37] text-white outline-none"
+                />
+              </label>
+            </div>
 
-                  <div className="pt-2">
-                    <CandlestickVisualizer
-                      candles={pat.candles}
-                      trendType={pat.trendType}
-                      entryLevel={pat.entry}
-                      slLevel={pat.sl}
-                      tpLevel={pat.tp}
-                      showControls={false}
-                    />
-                  </div>
-                </div>
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 pt-2 font-mono text-xs">
+              <div className="p-3.5 rounded-xl bg-[#070A11] border border-slate-800">
+                <span className="text-slate-500 block text-[11px]">Max Loss ($)</span>
+                <strong className="text-lg text-rose-400">${riskUsd.toFixed(2)}</strong>
+              </div>
+              <div className="p-3.5 rounded-xl bg-[#070A11] border border-slate-800">
+                <span className="text-slate-500 block text-[11px]">Safe Lot Size</span>
+                <strong className="text-lg text-[#D4AF37]">{recommendedLot.toFixed(2)} lots</strong>
+              </div>
+              <div className="p-3.5 rounded-xl bg-[#070A11] border border-slate-800">
+                <span className="text-slate-500 block text-[11px]">Potential Profit</span>
+                <strong className="text-lg text-[#00C261]">+${potentialRewardUsd.toFixed(2)}</strong>
+              </div>
+              <div className="p-3.5 rounded-xl bg-[#070A11] border border-slate-800">
+                <span className="text-slate-500 block text-[11px]">Risk : Reward</span>
+                <strong className="text-lg text-white">1 : {rrRatio}</strong>
+              </div>
+            </div>
+          </div>
 
-                <div className="p-3 rounded-2xl bg-slate-950 border border-slate-800 text-xs font-mono space-y-1">
-                  <div className="flex justify-between">
-                    <span className="text-slate-500">Entry Trigger:</span>
-                    <span className="text-white font-bold">{pat.entry.toFixed(4)}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-slate-500">Stop Loss:</span>
-                    <span className="text-red-400 font-bold">{pat.sl.toFixed(4)}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-slate-500">Take Profit:</span>
-                    <span className="text-emerald-400 font-bold">{pat.tp.toFixed(4)}</span>
-                  </div>
-                </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {BEGINNER_GLOSSARY.map((item) => (
+              <div
+                key={item.term}
+                className="p-5 rounded-2xl bg-[#0C1220] border border-slate-800/80 space-y-2"
+              >
+                <h4 className="text-sm sm:text-base font-semibold text-white">{item.term}</h4>
+                <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">{item.simple}</p>
+                <p className="text-xs font-mono text-[#D4AF37] pt-1.5 border-t border-slate-800/70">
+                  Example: <span className="text-slate-300 font-sans">{item.example}</span>
+                </p>
               </div>
             ))}
           </div>
+        </div>
+      )}
+
+      {/* TAB 3: CANDLE ANATOMY PAIRED WITH REAL LATEST CLOSED H1 CANDLE */}
+      {activeTab === 'anatomy' && (
+        <div className="p-5 sm:p-6 rounded-2xl bg-[#0C1220] border border-slate-800/80 space-y-6">
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-center">
+            <div className="md:col-span-5 flex justify-center p-5 rounded-2xl bg-[#070A11] border border-slate-800">
+              {realLatestCandle ? (
+                <svg width="240" height="300" viewBox="0 0 240 300" className="select-none">
+                  <line
+                    x1="100"
+                    y1="26"
+                    x2="100"
+                    y2="274"
+                    stroke={realLatestCandle.isBull ? '#00C261' : '#F43F5E'}
+                    strokeWidth="3.5"
+                    strokeLinecap="round"
+                  />
+                  <rect
+                    x="58"
+                    y="90"
+                    width="84"
+                    height="120"
+                    rx="6"
+                    fill={realLatestCandle.isBull ? '#00C261' : '#F43F5E'}
+                    stroke="#FFFFFF"
+                    strokeWidth="1.2"
+                    className="cursor-pointer"
+                    onClick={() => setSelectedPart('body')}
+                  />
+                  <circle cx="100" cy="26" r="5" fill="#FACC15" className="cursor-pointer" onClick={() => setSelectedPart('high')} />
+                  <text x="115" y="30" fill="#FACC15" fontSize="11" fontFamily="monospace" fontWeight="bold">
+                    H {realLatestCandle.high.toFixed(specs.decimals)}
+                  </text>
+                  <circle cx="100" cy="90" r="4" fill="#FFFFFF" className="cursor-pointer" onClick={() => setSelectedPart(realLatestCandle.isBull ? 'close' : 'open')} />
+                  <text x="148" y="94" fill="#FFFFFF" fontSize="11" fontFamily="monospace" fontWeight="bold">
+                    {realLatestCandle.isBull ? 'C' : 'O'} {(realLatestCandle.isBull ? realLatestCandle.close : realLatestCandle.open).toFixed(specs.decimals)}
+                  </text>
+                  <circle cx="100" cy="210" r="4" fill="#FFFFFF" className="cursor-pointer" onClick={() => setSelectedPart(realLatestCandle.isBull ? 'open' : 'close')} />
+                  <text x="148" y="214" fill="#FFFFFF" fontSize="11" fontFamily="monospace" fontWeight="bold">
+                    {realLatestCandle.isBull ? 'O' : 'C'} {(realLatestCandle.isBull ? realLatestCandle.open : realLatestCandle.close).toFixed(specs.decimals)}
+                  </text>
+                  <circle cx="100" cy="274" r="5" fill="#38BDF8" className="cursor-pointer" onClick={() => setSelectedPart('low')} />
+                  <text x="115" y="278" fill="#38BDF8" fontSize="11" fontFamily="monospace" fontWeight="bold">
+                    L {realLatestCandle.low.toFixed(specs.decimals)}
+                  </text>
+                  <text x="10" y="60" fill="#94A3B8" fontSize="10" fontFamily="monospace" cursor="pointer" onClick={() => setSelectedPart('upper-wick')}>
+                    Top Wick →
+                  </text>
+                  <text x="12" y="152" fill="#94A3B8" fontSize="10" fontFamily="monospace" cursor="pointer" onClick={() => setSelectedPart('body')}>
+                    Body →
+                  </text>
+                  <text x="10" y="246" fill="#94A3B8" fontSize="10" fontFamily="monospace" cursor="pointer" onClick={() => setSelectedPart('lower-wick')}>
+                    Low Wick →
+                  </text>
+                </svg>
+              ) : (
+                <span className="text-xs font-mono text-slate-500">Syncing real H1 candle...</span>
+              )}
+            </div>
+
+            <div className="md:col-span-7 space-y-4">
+              <div className="flex items-center justify-between flex-wrap gap-2">
+                <div>
+                  <span className="text-[11px] font-mono text-[#00C261] font-semibold block">
+                    Live Real Candle Anatomy · Last Closed H1 Bar
+                  </span>
+                  <h3 className="text-lg font-bold text-white">{selectedPair}</h3>
+                </div>
+                <select
+                  value={selectedPair}
+                  onChange={(e) => setSelectedPair(e.target.value as CurrencyPair)}
+                  className="min-h-[34px] px-2.5 rounded-lg bg-[#070A11] border border-slate-800 text-xs font-mono text-white outline-none"
+                >
+                  {ACADEMY_PAIRS.map((p) => (
+                    <option key={p} value={p} className="bg-[#0C1220]">{p}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                {[
+                  { id: 'upper-wick', label: 'Upper Wick' },
+                  { id: 'body', label: 'Real Body' },
+                  { id: 'lower-wick', label: 'Lower Wick' },
+                  { id: 'high', label: 'High' },
+                  { id: 'low', label: 'Low' },
+                  { id: 'open', label: 'Open' },
+                  { id: 'close', label: 'Close' },
+                ].map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => setSelectedPart(p.id)}
+                    className={`px-3 py-1.5 rounded-lg font-mono text-xs font-semibold transition border ${
+                      selectedPart === p.id
+                        ? 'bg-[#D4AF37] text-black border-[#D4AF37]'
+                        : 'bg-[#070A11] text-slate-400 border-slate-800 hover:text-white'
+                    }`}
+                  >
+                    {p.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="p-4 rounded-xl bg-[#070A11] border border-slate-800 text-xs sm:text-sm text-slate-300 leading-relaxed space-y-2">
+                {selectedPart === 'upper-wick' && (
+                  <p>
+                    <strong className="text-[#D4AF37]">Upper Wick ({realLatestCandle?.upperWick.toFixed(1) ?? '—'} pips on this real candle):</strong> Shows how high buyers pushed before sellers shoved price back down. Long top wicks warn against buying.
+                  </p>
+                )}
+                {selectedPart === 'body' && (
+                  <p>
+                    <strong className="text-[#00C261]">Real Body ({realLatestCandle?.bodyPips.toFixed(1) ?? '—'} pips on this real candle):</strong> Distance between Open and Close. A large solid body proves real conviction — small bodies mean indecision.
+                  </p>
+                )}
+                {selectedPart === 'lower-wick' && (
+                  <p>
+                    <strong className="text-sky-300">Lower Wick ({realLatestCandle?.lowerWick.toFixed(1) ?? '—'} pips on this real candle):</strong> Shows how low sellers pushed before buyers stepped in. Long bottom wicks at support show buyer absorption.
+                  </p>
+                )}
+                {(selectedPart === 'high' || selectedPart === 'low' || selectedPart === 'open' || selectedPart === 'close') && (
+                  <p>
+                    <strong className="text-white uppercase">{selectedPart}:</strong> One of the 4 exact OHLC prices printed on this real {selectedPair} H1 bar ({realLatestCandle ? formatTimeInUserTz(realLatestCandle.time * 1000, false) : '—'}). Every indicator, trendline, and Stop Loss uses these 4 numbers.
+                  </p>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 4: LIVE MARKET TRENDS (REPLACES FAKE 6-CANDLE TREND DRAWINGS) */}
+      {activeTab === 'trends' && (
+        <div className="space-y-4">
+          <p className="text-xs sm:text-sm text-slate-400">
+            Click any live market below to open its <strong className="text-white">real candlestick chart</strong> and practice spotting Higher Highs, Lower Lows, and Consolidation directly on real prices.
+          </p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            {realTrends.map(({ market, state }) => {
+              const sp = getPairSpecs(market.pair);
+              const badgeCls =
+                state === 'UPTREND'
+                  ? 'bg-emerald-500/15 border-emerald-500/35 text-[#00C261]'
+                  : state === 'DOWNTREND'
+                  ? 'bg-rose-500/15 border-rose-500/35 text-rose-300'
+                  : 'bg-amber-500/15 border-amber-500/35 text-amber-300';
+              return (
+                <button
+                  key={market.pair}
+                  type="button"
+                  onClick={() => {
+                    setSelectedPair(market.pair);
+                    setActiveTab('chart');
+                  }}
+                  className="p-4 rounded-2xl bg-[#0C1220] border border-slate-800/80 hover:border-[#D4AF37]/50 text-left space-y-2 transition"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono font-bold text-white">{market.pair}</span>
+                    <span className={`px-2 py-0.5 rounded border text-[10px] font-mono font-semibold inline-flex items-center gap-1 ${badgeCls}`}>
+                      {state === 'UPTREND' && <TrendingUp className="w-3 h-3" />}
+                      {state === 'DOWNTREND' && <TrendingDown className="w-3 h-3" />}
+                      {state === 'RANGE' && <Layers className="w-3 h-3" />}
+                      <span>{state}</span>
+                    </span>
+                  </div>
+                  <div className="text-xs font-mono text-slate-300 flex items-center justify-between">
+                    <span>Price: <strong className="text-white">{market.price.toFixed(sp.decimals)}</strong></span>
+                    <span className="text-slate-500">RSI {market.rsi.toFixed(1)}</span>
+                  </div>
+                  <span className="text-[11px] font-mono text-[#D4AF37] inline-flex items-center gap-1">
+                    <span>Open Real Chart</span>
+                    <ArrowRight className="w-3 h-3" />
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* TAB 5: REAL HISTORICAL TRADE SAMPLES (REPLACES FAKE PATTERN CARDS) */}
+      {activeTab === 'samples' && (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {realSampleCards.map(({ pair, bt, decimals }) => (
+            <div
+              key={pair}
+              className="p-5 rounded-2xl bg-[#0C1220] border border-slate-800/80 space-y-3"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <h4 className="text-base font-bold text-white font-mono">{pair}</h4>
+                  <span className="text-[11px] font-mono text-slate-400">
+                    {bt.sampleTrades} closed H1 trades · {bt.sampleTrades > 0 ? `${bt.tp1WinRatePct}% TP1+` : 'Selective window'}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedPair(pair);
+                    setActiveTab('chart');
+                  }}
+                  className="min-h-[32px] px-2.5 py-1 rounded-lg bg-[#D4AF37]/15 hover:bg-[#D4AF37] text-[#F3D36B] hover:text-black border border-[#D4AF37]/40 text-xs font-mono font-semibold inline-flex items-center gap-1 transition"
+                >
+                  <span>Real Chart</span>
+                  <ArrowRight className="w-3 h-3" />
+                </button>
+              </div>
+
+              {!bt.recentSignals || bt.recentSignals.length === 0 ? (
+                <p className="text-xs text-slate-500 font-mono">
+                  No breakout triggers closed in this H1 window.
+                </p>
+              ) : (
+                <div className="space-y-1.5">
+                  {bt.recentSignals.slice(-4).reverse().map((sig, idx) => {
+                    const badge = badgeForOutcome(sig.outcome);
+                    return (
+                      <div
+                        key={`${pair}-${sig.time}-${idx}`}
+                        className="px-3 py-2 rounded-xl bg-[#070A11] border border-slate-800/70 flex items-center justify-between gap-2 text-[11px] font-mono"
+                      >
+                        <div>
+                          <span className={sig.direction === 'BUY' ? 'text-[#00C261] font-bold' : 'text-rose-400 font-bold'}>
+                            {sig.direction}
+                          </span>
+                          <span className="text-slate-200 ml-1.5">@ {sig.price.toFixed(decimals)}</span>
+                          <span className="text-slate-500 ml-2">
+                            {formatDateInUserTz(sig.time * 1000)}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <span className={`px-1.5 py-0.5 rounded border text-[10px] font-semibold ${badge.cls}`}>
+                            {badge.label}
+                          </span>
+                          <span className={sig.rMultiple >= 0 ? 'text-[#00C261]' : 'text-rose-400'}>
+                            {sig.outcome === 'OPEN' ? 'Open' : `${sig.rMultiple >= 0 ? '+' : ''}${sig.rMultiple.toFixed(2)}R`}
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          ))}
         </div>
       )}
     </div>

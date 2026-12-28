@@ -422,6 +422,33 @@ export const PillarMasterclassPage: React.FC<PillarMasterclassPageProps> = ({
               </div>
             </div>
 
+            {/* Beginner Guided Learning Path Banner */}
+            <div className="p-4 sm:p-5 rounded-2xl bg-[#0C1220] border border-[#D4AF37]/30 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+              <div className="space-y-1">
+                <span className="text-[11px] font-mono font-semibold text-[#D4AF37]">
+                  Step-by-Step Order · {completedLessons.length}/{pillar.lessons.length} Done
+                </span>
+                <p className="text-xs sm:text-sm text-slate-300">
+                  Every lesson includes a tailored candlestick diagram, a <strong className="text-white">Live Real Chart</strong> tab, a worked case study, checklist, and 2-question quiz.
+                </p>
+              </div>
+              {nextUnfinishedLesson && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedLessonId(nextUnfinishedLesson.id);
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                  }}
+                  className="min-h-[38px] px-4 py-2 rounded-xl bg-[#D4AF37] hover:bg-[#F3D36B] text-black text-xs font-mono font-bold inline-flex items-center gap-1.5 transition whitespace-nowrap shrink-0"
+                >
+                  <span>
+                    {completedLessons.length === 0 ? 'Start Lesson 01' : `Continue Lesson ${nextUnfinishedLesson.number}`}
+                  </span>
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {filteredLessons.map((lesson) => {
                 const isCompleted = completedLessons.includes(lesson.id);
@@ -517,7 +544,33 @@ export const PillarMasterclassPage: React.FC<PillarMasterclassPageProps> = ({
                 </div>
               }
             >
-              {pillar.id === '/fx-academy' && <FxAcademyInteractiveTools />}
+              {pillar.id === '/fx-academy' && (
+                <div className="space-y-6">
+                  <div className="p-4 sm:p-5 rounded-2xl bg-[#0C1220] border border-[#00C261]/30 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+                    <div className="space-y-1">
+                      <span className="text-[11px] font-mono font-semibold text-[#00C261]">
+                        New to Forex? Start Here First
+                      </span>
+                      <p className="text-xs sm:text-sm text-slate-300">
+                        Learn from Lesson 01 (<strong className="text-white">What is Forex</strong>) through Pips, Lots, TradingView, MT4/MT5, ICT &amp; Live Charts — with diagrams, real charts, and quizzes inside every lesson.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowCurriculumChamber(true);
+                        if (pillar.lessons[0]) setSelectedLessonId(pillar.lessons[0].id);
+                        window.scrollTo({ top: 0, behavior: 'smooth' });
+                      }}
+                      className="min-h-[38px] px-4 py-2 rounded-xl bg-[#00C261] hover:bg-[#00dc6e] text-black text-xs font-mono font-bold inline-flex items-center gap-1.5 transition whitespace-nowrap shrink-0"
+                    >
+                      <BookOpen className="w-3.5 h-3.5" />
+                      <span>Open Lesson 01</span>
+                    </button>
+                  </div>
+                  <FxAcademyInteractiveTools />
+                </div>
+              )}
               {pillar.id === '/chart-mastery' && <ChartMasteryInteractiveTools />}
               {pillar.id === '/strategy-vault' && <StrategyVaultInteractiveTools />}
               {pillar.id === '/ai-scanner' && <ScannerInteractiveTools />}
