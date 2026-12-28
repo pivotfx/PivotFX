@@ -199,7 +199,9 @@ export const MultiMarketRadarEngine: React.FC<MultiMarketRadarEngineProps> = ({
   const [, setEatClockTick] = useState<number>(0);
 
   useEffect(() => {
-    const id = window.setInterval(() => setEatClockTick((t) => (t + 1) % 86400), 1000);
+    const id = window.setInterval(() => {
+      if (!document.hidden) setEatClockTick((t) => (t + 1) % 86400);
+    }, 1000);
     return () => window.clearInterval(id);
   }, []);
 

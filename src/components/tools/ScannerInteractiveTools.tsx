@@ -284,7 +284,9 @@ export const ScannerInteractiveTools: React.FC<ScannerInteractiveToolsProps> = (
   const [, setEatClockTick] = useState<number>(0);
 
   useEffect(() => {
-    const tickId = window.setInterval(() => setEatClockTick((t) => (t + 1) % 86400), 1000);
+    const tickId = window.setInterval(() => {
+      if (!document.hidden) setEatClockTick((t) => (t + 1) % 86400);
+    }, 1000);
     if (initialStreamState.selectedPair) {
       void globalLiveStream.fetchSuperAiNoteForPair(initialStreamState.selectedPair, 'M15', true);
     }

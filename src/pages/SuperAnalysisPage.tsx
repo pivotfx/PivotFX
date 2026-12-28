@@ -160,7 +160,9 @@ export const SuperAnalysisPage: React.FC<SuperAnalysisPageProps> = ({
   const [, setEatClockTick] = useState<number>(0);
 
   useEffect(() => {
-    const tickId = window.setInterval(() => setEatClockTick((t) => (t + 1) % 86400), 1000);
+    const tickId = window.setInterval(() => {
+      if (!document.hidden) setEatClockTick((t) => (t + 1) % 86400);
+    }, 1000);
     const unsubRisk = positionRiskStore.subscribe((nextCfg) => {
       setRiskConfig(nextCfg);
     });

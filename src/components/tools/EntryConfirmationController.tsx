@@ -112,6 +112,7 @@ export const EntryConfirmationController: React.FC<EntryConfirmationControllerPr
         : 900;
 
     const interval = setInterval(() => {
+      if (document.hidden) return;
       const nowSec = Math.floor(Date.now() / 1000);
       const rem = cycleTotalSeconds - (nowSec % cycleTotalSeconds);
       setSecondsRemainingInCycle(rem);

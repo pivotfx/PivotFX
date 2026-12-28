@@ -144,7 +144,9 @@ export const LiveInteractiveCandleChart: React.FC<LiveInteractiveCandleChartProp
       setBarSecondsLeft(dur - (Math.floor(Date.now() / 1000) % dur));
     };
     update();
-    const id = setInterval(update, 1000);
+    const id = setInterval(() => {
+      if (!document.hidden) update();
+    }, 1000);
     return () => clearInterval(id);
   }, [timeframe]);
 

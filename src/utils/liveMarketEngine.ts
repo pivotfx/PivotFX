@@ -7522,12 +7522,26 @@ export async function fetchLiveMarketSnapshot(
     });
 
     try {
-      // 1. Primary server-side institutional live markets aggregator (/api/live-markets)
-      const endpoint = forceServerRefresh ? '/api/live-markets?force=1' : '/api/live-markets';
+      // 1. Primary server-side institutional live markets aggregator
+      //    Full 420-bar OHLC history on initial/forced load or every 60s; ultra-light 664B ?mode=quotes on routine 2s ticks
+      const lastFullAt = cachedBackgroundCandles['GBP/USD']?.fetchedAt || 0;
+      const hasFullCandles = Boolean(
+        cachedBackgroundCandles['GBP/USD']?.h1 &&
+        cachedBackgroundCandles['GBP/USD']!.h1!.length >= 120 &&
+        cachedBackgroundCandles['EUR/USD']?.m15 &&
+        cachedBackgroundCandles['EUR/USD']!.m15!.length >= 30
+      );
+      const needsFullCandles = forceServerRefresh || !hasFullCandles || Date.now() - lastFullAt > 60_000;
+      const endpoint = forceServerRefresh
+        ? '/api/live-markets?force=1'
+        : needsFullCandles
+        ? '/api/live-markets'
+        : '/api/live-markets?mode=quotes';
       const serverRes = await fetchWithFastTimeout(endpoint, {}, 4000).catch(() => null);
       if (serverRes && serverRes.ok) {
         const srvJson = await serverRes.json();
         const quotes = srvJson?.quotes || {};
+        const fetchedNow = Date.now();
         (Object.keys(quotes) as CurrencyPair[]).forEach((pName) => {
           const q = quotes[pName];
           if (q && typeof q.price === 'number' && q.price > 0) {
@@ -7536,11 +7550,21 @@ export async function fetchLiveMarketSnapshot(
               pct: typeof q.change24hPct === 'number' ? q.change24hPct : liveMap[pName]?.pct ?? 0,
               dailyOpen: q.dailyOpenPrice ?? liveMap[pName]?.dailyOpen
             };
+            let updatedCandles = false;
+            let nextM15 = cachedBackgroundCandles[pName]?.m15;
+            let nextH1 = cachedBackgroundCandles[pName]?.h1;
             if (Array.isArray(q.m15Candles) && q.m15Candles.length >= 15) {
-              candleMap[pName] = q.m15Candles.slice(-120);
+              nextM15 = q.m15Candles.slice(-120);
+              candleMap[pName] = nextM15;
+              updatedCandles = true;
             }
             if (Array.isArray(q.h1Candles) && q.h1Candles.length >= 15) {
-              h1CandleMap[pName] = q.h1Candles.slice(-420);
+              nextH1 = q.h1Candles.slice(-420);
+              h1CandleMap[pName] = nextH1;
+              updatedCandles = true;
+            }
+            if (updatedCandles) {
+              cachedBackgroundCandles[pName] = { m15: nextM15, h1: nextH1, fetchedAt: fetchedNow };
             }
           }
         });
@@ -11187,6 +11211,7 @@ class GlobalLiveMarketStreamEngine {
       void refreshBackgroundRealOhlcCandles(true);
       void this.pollLiveExchangeRest('scan_all').then(() => this.runBatchAiScan('deep_ai'));
       this.intervalId = setInterval(() => {
+        if (typeof document !== 'undefined' && document.hidden) return;
         this.tickCount += 1;
         this.syncedAt = this.formatNowEat();
         if (this.tickCount % 90 === 0) {

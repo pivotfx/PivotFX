@@ -2,6 +2,7 @@ import 'dotenv/config';
 import express from 'express';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { gzipSync } from 'node:zlib';
 import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -1831,12 +1832,86 @@ async function startServer() {
     });
   });
 
+  let gzipFullCache: { fetchedAt: number; buf: Buffer; rawLen: number } | null = null;
+  let gzipQuotesCache: { fetchedAt: number; buf: Buffer; rawStr: string } | null = null;
+
+  const sendCompressedLiveMarkets = (
+    req: express.Request,
+    res: express.Response,
+    payload: CachedLiveMarketsPayload
+  ) => {
+    const quotesOnly = req.query.mode === 'quotes';
+    const etag = `W/"lm-${payload.fetchedAt}-${quotesOnly ? 'q' : 'f'}"`;
+    res.setHeader('ETag', etag);
+    res.setHeader('Cache-Control', 'public, max-age=2');
+    res.setHeader('Vary', 'Accept-Encoding');
+
+    if (req.headers['if-none-match'] === etag) {
+      res.status(304).end();
+      return;
+    }
+
+    const acceptsGzip = String(req.headers['accept-encoding'] || '').includes('gzip');
+
+    if (quotesOnly) {
+      if (!gzipQuotesCache || gzipQuotesCache.fetchedAt !== payload.fetchedAt) {
+        const slimQuotes: Record<string, Omit<ServerPairQuote, 'm15Candles' | 'h1Candles'>> = {};
+        for (const [pair, q] of Object.entries(payload.quotes)) {
+          slimQuotes[pair] = {
+            pair: q.pair,
+            tvSymbol: q.tvSymbol,
+            price: q.price,
+            dailyOpenPrice: q.dailyOpenPrice,
+            change24hPct: q.change24hPct,
+            source: q.source,
+          };
+        }
+        const rawStr = JSON.stringify({
+          fetchedAt: payload.fetchedAt,
+          syncedAt: payload.syncedAt,
+          liveFeedConnected: payload.liveFeedConnected,
+          quotes: slimQuotes,
+        });
+        gzipQuotesCache = {
+          fetchedAt: payload.fetchedAt,
+          rawStr,
+          buf: gzipSync(rawStr, { level: 6 }),
+        };
+      }
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      if (acceptsGzip) {
+        res.setHeader('Content-Encoding', 'gzip');
+        res.send(gzipQuotesCache.buf);
+      } else {
+        res.send(gzipQuotesCache.rawStr);
+      }
+      return;
+    }
+
+    if (acceptsGzip) {
+      if (!gzipFullCache || gzipFullCache.fetchedAt !== payload.fetchedAt) {
+        const rawStr = JSON.stringify(payload);
+        gzipFullCache = {
+          fetchedAt: payload.fetchedAt,
+          rawLen: rawStr.length,
+          buf: gzipSync(rawStr, { level: 6 }),
+        };
+      }
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.setHeader('Content-Encoding', 'gzip');
+      res.send(gzipFullCache.buf);
+      return;
+    }
+
+    res.json(payload);
+  };
+
   app.get('/api/live-markets', async (req, res) => {
     try {
       const force = req.query.force === '1' || req.query.force === 'true';
       const now = Date.now();
       if (!force && liveMarketsCache && now - liveMarketsCache.fetchedAt < 3500) {
-        res.json(liveMarketsCache);
+        sendCompressedLiveMarkets(req, res, liveMarketsCache);
         return;
       }
 
@@ -1848,15 +1923,15 @@ async function startServer() {
           });
         }
         const data = await inFlightLiveMarketsPromise;
-        res.json(data);
+        sendCompressedLiveMarkets(req, res, data);
         return;
       }
 
       await refreshFastSpotQuotes();
-      res.json(liveMarketsCache);
+      sendCompressedLiveMarkets(req, res, liveMarketsCache);
     } catch {
       if (liveMarketsCache) {
-        res.json(liveMarketsCache);
+        sendCompressedLiveMarkets(req, res, liveMarketsCache);
         return;
       }
       const fallbackQuotes: Record<string, ServerPairQuote> = {};

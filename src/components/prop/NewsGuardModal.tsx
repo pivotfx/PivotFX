@@ -35,7 +35,9 @@ export const NewsGuardModal: React.FC<NewsGuardModalProps> = ({
 
   useEffect(() => {
     if (!isOpen) return;
-    const id = window.setInterval(() => setNowTick(Date.now()), 1000);
+    const id = window.setInterval(() => {
+      if (!document.hidden) setNowTick(Date.now());
+    }, 1000);
     return () => window.clearInterval(id);
   }, [isOpen]);
 

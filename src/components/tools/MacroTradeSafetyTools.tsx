@@ -87,7 +87,9 @@ export const MacroTradeSafetyTools: React.FC<MacroTradeSafetyToolsProps> = ({
   const [, setEatClockTick] = useState<number>(0);
 
   useEffect(() => {
-    const tickId = window.setInterval(() => setEatClockTick((t) => (t + 1) % 86400), 1000);
+    const tickId = window.setInterval(() => {
+      if (!document.hidden) setEatClockTick((t) => (t + 1) % 86400);
+    }, 1000);
     const unsubscribe = globalLiveStream.subscribe((streamState) => {
       setMarkets(streamState.markets);
       setSyncedAt(streamState.syncedAt);

@@ -41,6 +41,7 @@ export const BrokerHubPage: React.FC<BrokerHubPageProps> = ({ onNavigate, onAwar
 
   useEffect(() => {
     const interval = setInterval(() => {
+      if (document.hidden) return;
       // Add realistic microscopic float
       setSpreadVariance({
         fxpesa: Number((1.2 + (Math.random() * 0.2 - 0.1)).toFixed(1)),

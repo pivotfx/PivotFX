@@ -49,7 +49,9 @@ export const PsychologyInteractiveTools: React.FC = () => {
       }
     };
     update();
-    const interval = setInterval(update, 1000);
+    const interval = setInterval(() => {
+      if (!document.hidden) update();
+    }, 1000);
     return () => clearInterval(interval);
   }, [killSwitchUntil]);
 

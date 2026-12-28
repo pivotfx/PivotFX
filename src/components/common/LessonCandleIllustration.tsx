@@ -494,6 +494,128 @@ function buildWorkedExampleForLesson(lesson: PillarLesson): WorkedExampleSpec {
     };
   }
 
+  // Candlestick Rejection / Pinbar / Hammer / Engulfing / Psychology Discipline
+  if (txt.includes('pinbar') || txt.includes('hammer') || txt.includes('engulfing') || txt.includes('doji') || txt.includes('candlestick') || id.startsWith('cm-')) {
+    return {
+      id: 'eurusd-pinbar-engulfing',
+      pair: 'EUR/USD',
+      timeframe: 'H1',
+      decimals: 5,
+      pipMultiplier: 10000,
+      title: 'EUR/USD H1 Worked Example: Support Pinbar + Bullish Engulfing',
+      subtitle: 'Reading real wick rejection and body momentum at a horizontal support floor.',
+      direction: 'BUY',
+      outcomeSummary: 'Long lower rejection wick absorbed sellers at 1.08400; engulfing close triggered a +55-pip rally.',
+      levels: [
+        { price: 1.09100, label: 'TP 1.09100 (+55p)', color: 'green', dashed: true },
+        { price: 1.08550, label: 'Entry 1.08550', color: 'gold' },
+        { price: 1.08400, label: 'Support Floor 1.08400', color: 'sky' },
+        { price: 1.08320, label: 'SL 1.08320 (-23p)', color: 'red', dashed: true },
+      ],
+      bars: [
+        { label: 'B1', open: 1.08720, high: 1.08750, low: 1.08560, close: 1.08590, note: 'Price slides back toward the tested 1.08400 support floor.' },
+        { label: 'B2', open: 1.08590, high: 1.08610, low: 1.08450, close: 1.08470, note: 'Sellers push down aggressively — beginners start panic-selling.' },
+        { label: 'B3', open: 1.08470, high: 1.08510, low: 1.08360, close: 1.08480, tag: 'PINBAR', tagType: 'entry', note: 'HAMMER / PINBAR: Long bottom wick rejects below 1.08400 and closes right back at the top! Buyers absorbed the drop.' },
+        { label: 'B4', open: 1.08480, high: 1.08580, low: 1.08460, close: 1.08550, tag: 'ENGULF', tagType: 'break', note: 'BULLISH ENGULFING: Solid green body closes above the previous candle. Enter BUY @ 1.08550, SL below wick (1.08320).' },
+        { label: 'B5', open: 1.08550, high: 1.08700, low: 1.08530, close: 1.08680, note: 'Strong continuation confirms demand at support.' },
+        { label: 'B6', open: 1.08680, high: 1.08730, low: 1.08610, close: 1.08640, note: 'Calm pause; body stays small with no seller aggression.' },
+        { label: 'B7', open: 1.08640, high: 1.08840, low: 1.08630, close: 1.08810, note: 'Buyers expand again (+26 pips).' },
+        { label: 'B8', open: 1.08810, high: 1.08970, low: 1.08780, close: 1.08950, note: 'Halfway past TP1 — move Stop Loss to Breakeven (1.08550).' },
+        { label: 'B9', open: 1.08950, high: 1.09130, low: 1.08920, close: 1.09100, tag: 'TP', tagType: 'tp', note: 'Target hit at 1.09100 (+55 pips = 1:2.4 R:R).' },
+      ],
+      tradePlan: {
+        entry: 1.08550,
+        sl: 1.08320,
+        tp1: 1.08820,
+        tp2: 1.09100,
+        lotExample: '0.01 Micro Lot',
+        riskUsd: '$2.30',
+        rewardUsd: '$5.50',
+        rr: '1 : 2.4',
+      },
+    };
+  }
+
+  // Crypto 24/7 Breakout (BTC/USD)
+  if (txt.includes('btc') || txt.includes('bitcoin') || txt.includes('eth') || txt.includes('crypto')) {
+    return {
+      id: 'btcusd-range-breakout',
+      pair: 'BTC/USD',
+      timeframe: 'H1',
+      decimals: 0,
+      pipMultiplier: 1,
+      title: 'BTC/USD H1 Worked Example: Range Breakout & Retest (24/7 Flow)',
+      subtitle: 'Waiting for a clean candle close outside resistance instead of chasing weekend wicks.',
+      direction: 'BUY',
+      outcomeSummary: 'Clean close above $64,500 followed by retest bounce delivered +$2,100 move cleanly.',
+      levels: [
+        { price: 66600, label: 'TP $66,600 (+$2,100)', color: 'green', dashed: true },
+        { price: 64500, label: 'Resistance / Retest $64,500', color: 'gold' },
+        { price: 63600, label: 'SL $63,600 (-$900)', color: 'red', dashed: true },
+      ],
+      zones: [
+        { top: 64500, bottom: 63700, startIdx: 0, endIdx: 4, label: 'Weekend Accumulation Box', color: 'sky' },
+      ],
+      bars: [
+        { label: 'B1', open: 63900, high: 64420, low: 63780, close: 64310, note: 'BTC ranges tightly inside $63,700–$64,500.' },
+        { label: 'B2', open: 64310, high: 64490, low: 63950, close: 64020, note: 'Rejection at $64,500 resistance.' },
+        { label: 'B3', open: 64020, high: 64350, low: 63740, close: 64260, note: 'Buyers defend the bottom of the box cleanly.' },
+        { label: 'B4', open: 64260, high: 65180, low: 64200, close: 65050, tag: 'BREAK', tagType: 'break', note: 'Strong green H1 candle CLOSES decisively above $64,500! Do not chase $65,050 — wait for retest.' },
+        { label: 'B5', open: 65050, high: 65200, low: 64460, close: 64620, tag: 'BUY', tagType: 'entry', note: 'Clean pullback holds $64,500 as new support. Enter BUY @ $64,500, SL below box mid ($63,600).' },
+        { label: 'B6', open: 64620, high: 65540, low: 64580, close: 65420, note: 'Momentum expands upward past prior breakout high.' },
+        { label: 'B7', open: 65420, high: 66050, low: 65300, close: 65920, note: 'Scale partial profit & move SL to Breakeven.' },
+        { label: 'B8', open: 65920, high: 66680, low: 65840, close: 66600, tag: 'TP', tagType: 'tp', note: 'Target hit at $66,600 (+$2,100 = 1:2.3 R:R).' },
+      ],
+      tradePlan: {
+        entry: 64500,
+        sl: 63600,
+        tp1: 65550,
+        tp2: 66600,
+        lotExample: '0.01 BTC',
+        riskUsd: '$9.00',
+        rewardUsd: '$21.00',
+        rr: '1 : 2.3',
+      },
+    };
+  }
+
+  // Margin Stop-Out / Over-Leveraging Warning / Spread Trap / Psychology Revenge Trade
+  if (id === 'fx-07' || id === 'fx-09' || id.startsWith('psy-') || txt.includes('margin') || txt.includes('stop-out') || txt.includes('revenge') || txt.includes('overtrad')) {
+    return {
+      id: 'margin-blowout-lesson',
+      pair: 'EUR/USD',
+      timeframe: 'M15',
+      decimals: 5,
+      pipMultiplier: 10000,
+      title: 'EUR/USD Worked Warning: Why Oversizing Blows Accounts',
+      subtitle: 'Opening 0.50 lot on a $500 balance loses -$175 (-35%) in a single 35-pip spike.',
+      direction: 'SELL',
+      outcomeSummary: '0.50 lot × 35 pips = -$175 loss → margin drops to 42% stop-out. Using 0.01 lot would have risked just -$3.50!',
+      levels: [
+        { price: 1.09200, label: 'Spike / Stop-Out 1.09200', color: 'red' },
+        { price: 1.08850, label: 'Oversized Sell 1.08850 (0.50 lot)', color: 'gold' },
+        { price: 1.08600, label: 'Hoped Target 1.08600', color: 'sky', dashed: true },
+      ],
+      bars: [
+        { label: 'B1', open: 1.08900, high: 1.08940, low: 1.08840, close: 1.08850, tag: '0.50 LOT', tagType: 'warn', note: 'MISTAKE: Trader gets emotional and opens 0.50 lot ($5/pip) on a $500 account — 50× too big!' },
+        { label: 'B2', open: 1.08850, high: 1.08930, low: 1.08830, close: 1.08910, note: 'Just -6 pips against them = -$30 floating loss (-6% of account).' },
+        { label: 'B3', open: 1.08910, high: 1.09060, low: 1.08890, close: 1.09040, note: 'News candle hits (-19 pips = -$95 loss). Margin warning flashes red!' },
+        { label: 'B4', open: 1.09040, high: 1.09210, low: 1.09020, close: 1.09200, tag: 'STOP-OUT', tagType: 'sl', note: 'At -35 pips (-$175), Margin Level drops to 42%. Broker auto-liquidates the position!' },
+        { label: 'B5', open: 1.09200, high: 1.09220, low: 1.08960, close: 1.08990, note: 'To make it worse, price reverses right after stop-out.' },
+        { label: 'B6', open: 1.08990, high: 1.09020, low: 1.08620, close: 1.08650, note: 'Price hits the trader’s original idea — proving direction wasn’t the problem, LOT SIZE was!' },
+      ],
+      tradePlan: {
+        entry: 1.08850,
+        sl: 1.09200,
+        tp2: 1.08600,
+        lotExample: 'Safe: 0.01 lot',
+        riskUsd: '$3.50 vs $175',
+        rewardUsd: '$2.50',
+        rr: 'Never oversize',
+      },
+    };
+  }
+
   // Default: Clean Trend Pullback into 20 EMA / Support & Resistance Rebound (EUR/USD)
   const fallbackPair = detectLessonPair(lesson);
   return {
