@@ -2783,9 +2783,37 @@ async function startServer() {
   if (!isProduction) {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: { middlewareMode: true, hmr: false },
       appType: 'spa',
     });
+    // In middleware mode with HMR disabled, Vite 8 still emits transport.connect(...)
+    // in @vite/client, causing spurious "WebSocket closed without opened" console errors.
+    const serveQuietViteClient: express.RequestHandler = async (_req, res, next) => {
+      try {
+        const result = await vite.transformRequest('/@vite/client');
+        if (!result?.code) return next();
+        const patched = result.code
+          .replace(
+            'transport.connect(createHMRHandler(handleMessage));',
+            '/* HMR WebSocket disabled in preview middleware mode */'
+          )
+          .replace(
+            'else throw new SendBeforeConnectError("send was called before connect");',
+            'else return;'
+          )
+          .replace(
+            'else throw new SendBeforeConnectError("invoke was called before connect");',
+            'else return undefined;'
+          );
+        res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+        res.setHeader('Cache-Control', 'no-cache');
+        res.send(patched);
+      } catch {
+        next();
+      }
+    };
+    app.get('/PivotFX/@vite/client', serveQuietViteClient);
+    app.get('/@vite/client', serveQuietViteClient);
     app.use('/PivotFX', vite.middlewares);
     app.use(vite.middlewares);
   } else {
