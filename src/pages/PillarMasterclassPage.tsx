@@ -63,35 +63,89 @@ export const PillarMasterclassPage: React.FC<PillarMasterclassPageProps> = ({
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedLessonId, setSelectedLessonId] = useState<string | null>(null);
-  const [showCurriculumChamber, setShowCurriculumChamber] = useState<boolean>(false);
+  const [showCurriculumChamber, setShowCurriculumChamber] = useState<boolean>(
+    pillar.id === '/fx-academy'
+  );
 
-  // Completed Lessons per pillar stored in localStorage
-  const [completedLessons, setCompletedLessons] = useState<string[]>(() => {
+  // Completed Lessons per pillar stored in localStorage (scoped to pillar.id to prevent cross-pillar overwrites)
+  const readCompletedLessons = (pillarId: string): string[] => {
     try {
-      const saved = localStorage.getItem(`pivotfx_completed_${pillar.id}`);
-      return saved ? JSON.parse(saved) : [pillar.lessons[0]?.id || ''];
+      const saved = localStorage.getItem(`pivotfx_completed_${pillarId}`);
+      if (!saved) return [];
+      const parsed = JSON.parse(saved);
+      return Array.isArray(parsed) ? parsed : [];
     } catch {
-      return [pillar.lessons[0]?.id || ''];
+      return [];
     }
-  });
+  };
+
+  const [completedState, setCompletedState] = useState<{ pillarId: string; ids: string[] }>(() => ({
+    pillarId: pillar.id,
+    ids: readCompletedLessons(pillar.id),
+  }));
+
+  const completedLessons =
+    completedState.pillarId === pillar.id ? completedState.ids : readCompletedLessons(pillar.id);
 
   useEffect(() => {
-    localStorage.setItem(`pivotfx_completed_${pillar.id}`, JSON.stringify(completedLessons));
-  }, [completedLessons, pillar.id]);
+    if (completedState.pillarId !== pillar.id) return;
+    try {
+      localStorage.setItem(`pivotfx_completed_${pillar.id}`, JSON.stringify(completedState.ids));
+    } catch {
+      // ignore storage errors
+    }
+  }, [completedState, pillar.id]);
 
-  // Reset sub-views cleanly when switching pillars
+  // Reset sub-views and reload progress cleanly when switching pillars (or open a deep-linked lesson)
   useEffect(() => {
-    setSelectedLessonId(null);
-    setShowCurriculumChamber(false);
+    let pendingLesson: string | null = null;
+    try {
+      const candidate = window.sessionStorage.getItem('pivotfx_pending_lesson_id');
+      if (candidate && pillar.lessons.some((l) => l.id === candidate)) {
+        pendingLesson = candidate;
+        window.sessionStorage.removeItem('pivotfx_pending_lesson_id');
+      }
+    } catch {
+      // ignore storage errors
+    }
+    setSelectedLessonId(pendingLesson);
+    setShowCurriculumChamber(pendingLesson ? true : pillar.id === '/fx-academy');
     setSearchQuery('');
-  }, [pillar.id]);
+    setCompletedState({
+      pillarId: pillar.id,
+      ids: readCompletedLessons(pillar.id),
+    });
+  }, [pillar.id, pillar.lessons]);
+
+  useEffect(() => {
+    const onOpenLesson = (e: Event) => {
+      const detail = (e as CustomEvent<{ pillarId: string; lessonId: string }>).detail;
+      if (detail?.pillarId === pillar.id && pillar.lessons.some((l) => l.id === detail.lessonId)) {
+        try {
+          window.sessionStorage.removeItem('pivotfx_pending_lesson_id');
+        } catch {
+          // ignore
+        }
+        setShowCurriculumChamber(true);
+        setSelectedLessonId(detail.lessonId);
+      }
+    };
+    window.addEventListener('pivotfx:open-lesson', onOpenLesson);
+    return () => window.removeEventListener('pivotfx:open-lesson', onOpenLesson);
+  }, [pillar.id, pillar.lessons]);
 
   const toggleCompleteLesson = (lessonId: string) => {
     if (completedLessons.includes(lessonId)) {
-      setCompletedLessons(completedLessons.filter((id) => id !== lessonId));
+      setCompletedState({
+        pillarId: pillar.id,
+        ids: completedLessons.filter((id) => id !== lessonId),
+      });
     } else {
       const updated = [...completedLessons, lessonId];
-      setCompletedLessons(updated);
+      setCompletedState({
+        pillarId: pillar.id,
+        ids: updated,
+      });
       confetti({
         particleCount: 45,
         spread: 60,

@@ -11,6 +11,7 @@ import { Footer } from './components/common/Footer';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
 import { LandingPage } from './pages/LandingPage';
 import { GlobalNewsAlertWatcher } from './components/common/GlobalNewsAlertWatcher';
+import { OfflineIndicator } from './components/common/OfflineIndicator';
 import { BellRing, ArrowUpRight, X, Home, Scan, Newspaper, Target, ShieldCheck } from 'lucide-react';
 
 const PillarMasterclassPage = lazy(() =>
@@ -21,6 +22,9 @@ const DownloadLogoModal = lazy(() =>
 );
 const CommandPaletteModal = lazy(() =>
   import('./components/common/CommandPaletteModal').then((m) => ({ default: m.CommandPaletteModal }))
+);
+const BackupDataModal = lazy(() =>
+  import('./components/common/BackupDataModal').then((m) => ({ default: m.BackupDataModal }))
 );
 
 const DEFAULT_DOCUMENT_TITLE = 'PivotFx — Prop Firm & Forex Academy | Zero to Funded Trader';
@@ -41,6 +45,7 @@ export default function App() {
 
   const [showLogoModal, setShowLogoModal] = useState(false);
   const [showCommandPalette, setShowCommandPalette] = useState(false);
+  const [showBackupModal, setShowBackupModal] = useState(false);
   const [triggeredAlertToast, setTriggeredAlertToast] = useState<PriceAlertRule | null>(null);
   const [focusedPairOpen, setFocusedPairOpen] = useState(false);
   const [killSwitchUntil, setKillSwitchUntil] = useState<number | null>(() => {
@@ -228,7 +233,11 @@ export default function App() {
           </Suspense>
         )}
       </main>
-      <Footer onSelectTab={handleSelectTab} onOpenLogoModal={() => setShowLogoModal(true)} />
+      <Footer
+        onSelectTab={handleSelectTab}
+        onOpenLogoModal={() => setShowLogoModal(true)}
+        onOpenBackup={() => setShowBackupModal(true)}
+      />
 
       {/* Mobile Thumb-Zone Bottom Navigation (hidden when focused chart bar is visible) */}
       {!(activeTab === '/ai-scanner' && focusedPairOpen) && (
@@ -282,9 +291,16 @@ export default function App() {
             onClose={() => setShowCommandPalette(false)}
             onSelectTab={handleSelectTab}
             onOpenPair={handleOpenPairInScanner}
+            onOpenBackup={() => setShowBackupModal(true)}
           />
         </Suspense>
       )}
+      {showBackupModal && (
+        <Suspense fallback={null}>
+          <BackupDataModal isOpen={showBackupModal} onClose={() => setShowBackupModal(false)} />
+        </Suspense>
+      )}
+      <OfflineIndicator />
       {triggeredAlertToast && (
         <div
           role="status"

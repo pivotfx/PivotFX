@@ -36,7 +36,7 @@ const SESSION_CARDS: SessionCardMeta[] = [
     startSec: 2.5 * 3600,
     endSec: 9 * 3600,
     pairKeys: ['USD/JPY', 'GBP/JPY', 'EUR/JPY', 'AUD/USD'],
-    primeWindow: '03:15 – 08:30 EAT after TSE liquidity settles',
+    primeWindow: 'Wait ~45m after open for TSE liquidity to settle',
     avoidNote: 'Skip GBP/USD, EUR/USD, US30, NAS100 & Oil until London/NY.',
   },
   {
@@ -47,7 +47,7 @@ const SESSION_CARDS: SessionCardMeta[] = [
     startSec: 10 * 3600,
     endSec: 13 * 3600,
     pairKeys: ['GBP/USD', 'EUR/USD', 'XAU/USD', 'GER40'],
-    primeWindow: '10:15 – 12:45 EAT on Asian sweep + 20 EMA retest',
+    primeWindow: 'First 2.5h after open on Asian sweep + 20 EMA retest',
     avoidNote: 'Skip USD/CAD, US30, NAS100 & Oil until NY open.',
   },
   {
@@ -58,7 +58,7 @@ const SESSION_CARDS: SessionCardMeta[] = [
     startSec: 13 * 3600,
     endSec: 15.5 * 3600,
     pairKeys: ['XAU/USD', 'EUR/USD', 'GBP/USD', 'USD/CHF'],
-    primeWindow: 'Prep mode — mark H1 levels for 15:30 EAT NY release',
+    primeWindow: 'Prep mode — mark H1 levels ahead of NY release window',
     avoidNote: 'Avoid chasing breakouts during London lunch drift.',
   },
   {
@@ -69,8 +69,8 @@ const SESSION_CARDS: SessionCardMeta[] = [
     startSec: 15.5 * 3600,
     endSec: 20.5 * 3600,
     pairKeys: ['XAU/USD', 'US30', 'NAS100', 'USOIL'],
-    primeWindow: '15:45 – 19:30 EAT (Equities/Oil peak 16:30 – 20:00)',
-    avoidNote: 'Pause market entries 15:20 – 15:40 EAT on Tier-1 US data.',
+    primeWindow: '15m after NY open through early Wall St equities overlap',
+    avoidNote: 'Pause market entries -10m to +10m around Tier-1 US data.',
   },
   {
     id: 'rollover',
@@ -80,8 +80,8 @@ const SESSION_CARDS: SessionCardMeta[] = [
     startSec: 20.5 * 3600,
     endSec: 2.5 * 3600,
     pairKeys: ['EUR/USD', 'GBP/USD', 'XAU/USD', 'USD/JPY'],
-    primeWindow: 'Stand aside on FX/Gold until 03:00 EAT Tokyo open',
-    avoidNote: 'Spread trap window 22:00 – 02:30 EAT. Only Crypto is normal.',
+    primeWindow: 'Stand aside on FX/Gold until Tokyo open liquidity returns',
+    avoidNote: 'Wide spread trap window overnight. Only Crypto is normal.',
   },
   {
     id: 'crypto_247',
@@ -91,8 +91,8 @@ const SESSION_CARDS: SessionCardMeta[] = [
     startSec: 0,
     endSec: 86400,
     pairKeys: ['BTC/USD', 'ETH/USD'],
-    primeWindow: 'Peak impulses align with 10:00 London & 16:30 US open',
-    avoidNote: 'Thin Sunday 02:00 – 06:00 EAT volume; confirm H1 structure.',
+    primeWindow: 'Peak impulses align with London & US equity opens',
+    avoidNote: 'Thin early Sunday volume; confirm H1 structure first.',
   },
 ];
 
@@ -301,20 +301,6 @@ export const EatSessionPlaybookMatrix: React.FC = React.memo(() => {
     };
   }, []);
 
-  const nairobiFullDay = new Intl.DateTimeFormat('en-GB', {
-    timeZone: 'Africa/Nairobi',
-    weekday: 'short',
-    day: '2-digit',
-    month: 'short',
-  }).format(now);
-  const nairobiTime = now.toLocaleTimeString('en-GB', {
-    timeZone: 'Africa/Nairobi',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    hour12: false,
-  });
-
   const nairobiWeekdayShort = new Intl.DateTimeFormat('en-US', {
     timeZone: 'Africa/Nairobi',
     weekday: 'short',
@@ -431,8 +417,16 @@ export const EatSessionPlaybookMatrix: React.FC = React.memo(() => {
         {/* Clean 4-City Desk Clocks */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-x-6 gap-y-2.5 text-xs font-mono shrink-0">
           <div>
-            <span className="text-[11px] text-slate-500 block">Nairobi (EAT)</span>
-            <strong className="text-sm text-[#D4AF37] font-semibold">{nairobiTime}</strong>
+            <span className="text-[11px] text-slate-500 block">{getActiveTimezone().label}</span>
+            <strong className="text-sm text-[#D4AF37] font-semibold">
+              {now.toLocaleTimeString('en-GB', {
+                timeZone: getActiveTimezone().timeZone,
+                hour: '2-digit',
+                minute: '2-digit',
+                second: '2-digit',
+                hour12: false,
+              })}
+            </strong>
           </div>
           <div>
             <span className="text-[11px] text-slate-500 block">Tokyo (JST)</span>
@@ -667,7 +661,18 @@ export const EatSessionPlaybookMatrix: React.FC = React.memo(() => {
                         </h3>
                       </div>
                       <p className="text-[11px] font-mono text-slate-400 mt-1 pl-3.5">
-                        {card.eatSpanLabel}
+                        {(() => {
+                          if (card.id === 'crypto_247') return `00:00 – 24:00 ${getActiveTimezone().shortLabel}`;
+                          const activeTz = getActiveTimezone();
+                          const toUserHm = (eatSec: number) =>
+                            new Date(now.getTime() + (eatSec - secOfDay) * 1000).toLocaleTimeString('en-GB', {
+                              timeZone: activeTz.timeZone,
+                              hour: '2-digit',
+                              minute: '2-digit',
+                              hour12: false,
+                            });
+                          return `${toUserHm(card.startSec)} – ${toUserHm(card.endSec)} ${activeTz.shortLabel}`;
+                        })()}
                       </p>
                     </div>
                     <span className={`text-xs font-mono font-semibold whitespace-nowrap shrink-0 ${statusClass}`}>

@@ -18,7 +18,7 @@ import {
   getActiveTimezone,
   subscribeTimezoneChange,
 } from '../utils/timezonePreference';
-import heroDeskImg from '../assets/images/hero_desk_telemetry_1793873187661.jpg';
+import heroDeskImg from '../assets/images/hero_desk_telemetry_1793873187661.webp';
 import {
   GraduationCap,
   CandlestickChart,
@@ -192,6 +192,30 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   const coreSet = new Set(['04', '02', '05']);
   const remainingPillars = PILLARS_MASTERCLASS_DATA.filter((p) => !coreSet.has(p.number));
 
+  const learningProgress = useMemo(() => {
+    const readCount = (pillarId: string): number => {
+      try {
+        const raw = localStorage.getItem(`pivotfx_completed_${pillarId}`);
+        if (!raw) return 0;
+        const parsed = JSON.parse(raw);
+        return Array.isArray(parsed) ? parsed.length : 0;
+      } catch {
+        return 0;
+      }
+    };
+    const p1Total = PILLARS_MASTERCLASS_DATA.find((p) => p.id === '/fx-academy')?.lessons.length ?? 18;
+    const p2Total = PILLARS_MASTERCLASS_DATA.find((p) => p.id === '/chart-mastery')?.lessons.length ?? 10;
+    const p5Total = PILLARS_MASTERCLASS_DATA.find((p) => p.id === '/risk-management')?.lessons.length ?? 10;
+    return {
+      p1Done: Math.min(p1Total, readCount('/fx-academy')),
+      p1Total,
+      p2Done: Math.min(p2Total, readCount('/chart-mastery')),
+      p2Total,
+      p5Done: Math.min(p5Total, readCount('/risk-management')),
+      p5Total,
+    };
+  }, []);
+
   return (
     <div className="space-y-6 sm:space-y-10 pb-12 sm:pb-16">
       {/* 0. DAILY NEWS ALERT BANNER (auto-collapses at 1hr, exits Landing Page at 2hrs) */}
@@ -218,20 +242,33 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             </div>
 
             <div className="space-y-5 sm:space-y-6">
-              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+              <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => onSelectPillar('/fx-academy')}
+                  className="min-h-[46px] px-5 sm:px-6 py-3 rounded-xl btn-gold text-black font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2 transition active:scale-95 whitespace-nowrap shrink-0"
+                >
+                  <GraduationCap className="w-4 h-4" />
+                  <span>
+                    {learningProgress.p1Done > 0
+                      ? `Continue P1 (${learningProgress.p1Done}/${learningProgress.p1Total})`
+                      : 'Start Lesson 01'}
+                  </span>
+                </button>
+
                 <button
                   type="button"
                   onClick={handleOpenMarketRadar}
-                  className="min-h-[46px] px-5 sm:px-6 py-3 rounded-xl btn-gold text-black font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2 transition active:scale-95 whitespace-nowrap shrink-0"
+                  className="min-h-[46px] px-5 py-3 rounded-xl bg-slate-900/90 hover:bg-slate-800 text-slate-100 font-semibold text-xs border border-[#D4AF37]/35 hover:border-[#D4AF37]/70 transition flex items-center justify-center gap-2 whitespace-nowrap shrink-0"
                 >
                   <span>Open AI Market Radar</span>
-                  <ArrowRight className="w-4 h-4" />
+                  <ArrowRight className="w-4 h-4 text-[#D4AF37]" />
                 </button>
 
                 <button
                   type="button"
                   onClick={handleOpenCameraScanner}
-                  className="min-h-[46px] px-5 py-3 rounded-xl bg-slate-900/80 hover:bg-slate-800 text-slate-200 font-medium text-xs border border-slate-800 hover:border-slate-600 transition flex items-center justify-center gap-2 whitespace-nowrap shrink-0"
+                  className="min-h-[46px] px-4 py-3 rounded-xl bg-slate-900/60 hover:bg-slate-800 text-slate-300 hover:text-white font-medium text-xs border border-slate-800 hover:border-slate-600 transition flex items-center justify-center gap-2 whitespace-nowrap shrink-0"
                 >
                   <Camera className="w-4 h-4 text-[#D4AF37]" />
                   <span>Camera Scanner</span>
@@ -295,6 +332,67 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             </div>
           </div>
         </div>
+      </section>
+
+      {/* 1A. COMPACT 4-STEP BEGINNER TO PRO PATH */}
+      <section className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        {[
+          {
+            step: 'Step 1',
+            title: 'Basics · P1',
+            subtitle: 'Pips, lots & orders',
+            status: `${learningProgress.p1Done}/${learningProgress.p1Total}`,
+            route: '/fx-academy' as PageTab,
+          },
+          {
+            step: 'Step 2',
+            title: 'Read Charts · P2',
+            subtitle: 'Structure & zones',
+            status: `${learningProgress.p2Done}/${learningProgress.p2Total}`,
+            route: '/chart-mastery' as PageTab,
+          },
+          {
+            step: 'Step 3',
+            title: 'Risk Rules · P5',
+            subtitle: 'Capital protection',
+            status: `${learningProgress.p5Done}/${learningProgress.p5Total}`,
+            route: '/risk-management' as PageTab,
+          },
+          {
+            step: 'Step 4',
+            title: 'Live Radar · P4',
+            subtitle: '15 live markets',
+            status: 'Live',
+            route: '/ai-scanner' as PageTab,
+          },
+        ].map((item) => (
+          <button
+            key={item.step}
+            type="button"
+            onClick={() => onSelectPillar(item.route)}
+            className="group p-3.5 sm:p-4 rounded-2xl bg-[#0C1220] border border-slate-800/80 hover:border-[#D4AF37]/45 text-left transition-colors flex flex-col justify-between gap-2"
+          >
+            <div className="flex items-center justify-between gap-2 text-[11px] font-mono tabular-nums">
+              <span className="text-[#D4AF37] font-semibold">{item.step}</span>
+              <span
+                className={
+                  item.status === 'Live'
+                    ? 'text-[#00C261] font-semibold'
+                    : 'text-slate-400 group-hover:text-slate-200'
+                }
+              >
+                {item.status}
+              </span>
+            </div>
+            <div>
+              <div className="text-sm font-semibold text-white group-hover:text-[#F3D36B] transition-colors flex items-center justify-between gap-1">
+                <span>{item.title}</span>
+                <ArrowRight className="w-3.5 h-3.5 text-slate-600 group-hover:text-[#D4AF37] shrink-0 transition-colors" />
+              </div>
+              <p className="text-[11px] text-slate-400 leading-snug mt-0.5">{item.subtitle}</p>
+            </div>
+          </button>
+        ))}
       </section>
 
       {/* 1B. LIVE DESK SPOTLIGHT (TOP 3 RANKED INSTRUMENTS) */}

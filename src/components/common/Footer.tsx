@@ -1,16 +1,18 @@
 import React from 'react';
 import { Logo } from './Logo';
 import { PageTab } from '../../types';
-import { Download } from 'lucide-react';
+import { Download, HardDrive } from 'lucide-react';
 
 interface FooterProps {
   onSelectTab: (tab: PageTab) => void;
   onOpenLogoModal: () => void;
+  onOpenBackup?: () => void;
 }
 
 export const Footer: React.FC<FooterProps> = ({
   onSelectTab,
   onOpenLogoModal,
+  onOpenBackup,
 }) => {
   return (
     <footer className="w-full bg-[#060910] border-t border-slate-800 text-slate-400 mt-12 sm:mt-16 overflow-hidden">
@@ -25,15 +27,25 @@ export const Footer: React.FC<FooterProps> = ({
             <p className="text-xs text-slate-400 leading-relaxed max-w-sm">
               PivotFx Prop Firm &amp; Forex Academy. Transition from disciplined 0.01 micro-lot execution to funded prop firm accounts using real-time interbank telemetry and structured order flow.
             </p>
-            <div className="pt-1">
+            <div className="pt-1 flex flex-wrap gap-2">
               <button
                 type="button"
                 onClick={onOpenLogoModal}
                 className="px-3.5 py-2 rounded-xl bg-slate-900 border border-slate-800 hover:border-[#D4AF37]/50 text-xs font-mono text-slate-300 hover:text-white transition inline-flex items-center gap-2 whitespace-nowrap"
               >
                 <Download className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
-                <span>Download Brand Kit</span>
+                <span>Brand Kit</span>
               </button>
+              {onOpenBackup && (
+                <button
+                  type="button"
+                  onClick={onOpenBackup}
+                  className="px-3.5 py-2 rounded-xl bg-slate-900 border border-slate-800 hover:border-[#D4AF37]/50 text-xs font-mono text-slate-300 hover:text-white transition inline-flex items-center gap-2 whitespace-nowrap"
+                >
+                  <HardDrive className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
+                  <span>Backup / Restore</span>
+                </button>
+              )}
             </div>
           </div>
 

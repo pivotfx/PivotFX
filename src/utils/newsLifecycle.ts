@@ -607,3 +607,74 @@ export function buildDirectionalProjection(ev: Pick<HighImpactEconomicEvent, 'cu
     })),
   };
 }
+
+export type NewsImpactTier = 'EXTREME' | 'HIGH' | 'MODERATE' | 'LOW_LIQUIDITY';
+
+export interface NewsImpactProfile {
+  tier: NewsImpactTier;
+  label: string;
+  expectedPips: string;
+  spreadRisk: string;
+  safeAction: string;
+  badgeClass: string;
+  isHoliday: boolean;
+}
+
+export function getNewsImpactProfile(
+  name: string,
+  currency: string,
+  impact: 'HIGH' | 'EXTREME' = 'HIGH'
+): NewsImpactProfile {
+  const ccy = currency.toUpperCase();
+  const title = name || '';
+
+  if (/holiday/i.test(title)) {
+    return {
+      tier: 'LOW_LIQUIDITY',
+      label: 'Thin Liquidity',
+      expectedPips: 'Slow range / low volume',
+      spreadRisk: 'Wider Off-Hours',
+      safeAction: `No blackout needed — avoid forcing breakouts on ${ccy} pairs and reduce lot size if spreads widen.`,
+      badgeClass: 'bg-slate-800/80 border-slate-600/70 text-slate-300',
+      isHoliday: true,
+    };
+  }
+
+  if (
+    impact === 'EXTREME' ||
+    /rate decision|fomc|ecb|boe|boj|rba|snb|boc|nfp|non-farm|payrolls|\bcpi\b|interest rate|federal funds/i.test(title)
+  ) {
+    return {
+      tier: 'EXTREME',
+      label: 'Extreme Impact',
+      expectedPips: '80–200+ pips',
+      spreadRisk: 'Severe',
+      safeAction: `Strict blackout -15m to +15m around release. Wait for the first 15m candle close & spread normalization on ${ccy} pairs.`,
+      badgeClass: 'bg-rose-500/15 border-rose-500/40 text-rose-300',
+      isHoliday: false,
+    };
+  }
+
+  if (/\bpce\b|\bppi\b|\bgdp\b|powell|testimony|speech|speaks|minutes|press conference|lagarde|bailey|ueda/i.test(title)) {
+    return {
+      tier: 'HIGH',
+      label: 'High Impact',
+      expectedPips: '50–120 pips',
+      spreadRisk: 'Elevated',
+      safeAction: `Avoid fresh market orders during the headline spike; wait for post-release pullback confirmation.`,
+      badgeClass: 'bg-amber-500/15 border-amber-500/40 text-amber-300',
+      isHoliday: false,
+    };
+  }
+
+  return {
+    tier: 'MODERATE',
+    label: 'Medium-High',
+    expectedPips: '25–60 pips',
+    spreadRisk: 'Elevated',
+    safeAction: `Verify current broker spread before entry and avoid tight stop-losses directly inside the release minute.`,
+    badgeClass: 'bg-sky-500/15 border-sky-500/40 text-sky-300',
+    isHoliday: false,
+  };
+}
+

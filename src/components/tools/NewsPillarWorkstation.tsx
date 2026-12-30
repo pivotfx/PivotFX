@@ -11,10 +11,12 @@ import {
 import {
   buildDirectionalProjection,
   getEventTypeTag,
+  getNewsImpactProfile,
   getNewsLifecycle,
 } from '../../utils/newsLifecycle';
 import {
   formatTimeInUserTz,
+  getActiveTimezone,
   subscribeTimezoneChange,
 } from '../../utils/timezonePreference';
 import {
@@ -97,28 +99,39 @@ const DAY_META: Record<DayKey, { fullName: string; theme: string; summary: strin
   },
 };
 
-const SESSION_META: Record<SessionKey, { label: string; hoursEat: string; summary: string }> = {
+const SESSION_META: Record<SessionKey, { label: string; summary: string }> = {
   NY: {
     label: 'New York Session',
-    hoursEat: '15:30 – 22:30 EAT',
     summary: 'USD, CAD, US30, NAS100, USOIL, and COMEX Gold macro drivers.',
   },
   LONDON: {
     label: 'London & Eurozone',
-    hoursEat: '10:00 – 18:30 EAT',
     summary: 'GBP, EUR, CHF, and GER40 releases and London Bullion fix.',
   },
   ASIA: {
     label: 'Tokyo & Sydney',
-    hoursEat: '02:30 – 09:00 EAT',
     summary: 'BOJ, JPY crosses, RBA, and AUD liquidity windows.',
   },
   GLOBAL: {
     label: 'Global / Bullion',
-    hoursEat: 'All Sessions',
     summary: 'Cross-desk energy, bullion, and macro policy releases.',
   },
 };
+
+function getSessionHoursLabel(sessionKey: SessionKey): string {
+  if (sessionKey === 'GLOBAL') return 'All Sessions';
+  const activeTz = getActiveTimezone();
+  const fmt = (utcHour: number, utcMin: number) =>
+    new Date(Date.UTC(2026, 0, 7, utcHour, utcMin)).toLocaleTimeString('en-GB', {
+      timeZone: activeTz.timeZone,
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    });
+  if (sessionKey === 'NY') return `${fmt(12, 30)} – ${fmt(19, 30)} ${activeTz.shortLabel}`;
+  if (sessionKey === 'LONDON') return `${fmt(7, 0)} – ${fmt(15, 30)} ${activeTz.shortLabel}`;
+  return `${fmt(23, 30)} – ${fmt(6, 0)} ${activeTz.shortLabel}`;
+}
 
 const CATEGORY_META: Record<CategoryKey, { label: string; summary: string }> = {
   INFLATION: {
@@ -397,7 +410,7 @@ const WEEKLY_PLAYBOOK_TEMPLATES: Omit<NewsSubItem, 'id' | 'isLiveFeed' | 'dateLa
 
 function getEatDayKey(ts: number): DayKey {
   const short = new Intl.DateTimeFormat('en-US', {
-    timeZone: 'Africa/Nairobi',
+    timeZone: getActiveTimezone().timeZone,
     weekday: 'short',
   }).format(new Date(ts));
   if (short === 'Mon' || short === 'Tue' || short === 'Wed' || short === 'Thu' || short === 'Fri') {
@@ -420,6 +433,7 @@ export const NewsPillarWorkstation: React.FC<NewsPillarWorkstationProps> = ({
   const [selectedDay, setSelectedDay] = useState<DayKey>(() => getEatDayKey(Date.now()));
   const [selectedSession, setSelectedSession] = useState<SessionKey>('NY');
   const [selectedCategory, setSelectedCategory] = useState<CategoryKey>('INFLATION');
+  const [volatilityFilter, setVolatilityFilter] = useState<'ALL' | 'HIGH_VOL'>('ALL');
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [sharePayload, setSharePayload] = useState<{
     title: string;
@@ -539,10 +553,17 @@ export const NewsPillarWorkstation: React.FC<NewsPillarWorkstationProps> = ({
   }, [liveSubItems]);
 
   const visibleItems = useMemo(() => {
-    if (mode === 'DAY') return allItems.filter((i) => i.day === selectedDay);
-    if (mode === 'SESSION') return allItems.filter((i) => i.sessionKey === selectedSession);
-    return allItems.filter((i) => i.categoryKey === selectedCategory);
-  }, [allItems, mode, selectedDay, selectedSession, selectedCategory]);
+    const base =
+      mode === 'DAY'
+        ? allItems.filter((i) => i.day === selectedDay)
+        : mode === 'SESSION'
+        ? allItems.filter((i) => i.sessionKey === selectedSession)
+        : allItems.filter((i) => i.categoryKey === selectedCategory);
+    if (volatilityFilter === 'HIGH_VOL') {
+      return base.filter((i) => !/holiday/i.test(i.title));
+    }
+    return base;
+  }, [allItems, mode, selectedDay, selectedSession, selectedCategory, volatilityFilter]);
 
   const handleOpenPair = (pair: CurrencyPair) => {
     globalLiveStream.requestOpenScannerView('favorable_chart', pair);
@@ -559,7 +580,7 @@ export const NewsPillarWorkstation: React.FC<NewsPillarWorkstationProps> = ({
     mode === 'DAY'
       ? `${DAY_META[selectedDay].fullName} · ${DAY_META[selectedDay].theme}`
       : mode === 'SESSION'
-      ? `${SESSION_META[selectedSession].label} · ${SESSION_META[selectedSession].hoursEat}`
+      ? `${SESSION_META[selectedSession].label} · ${getSessionHoursLabel(selectedSession)}`
       : CATEGORY_META[selectedCategory].label;
 
   const activeSubPillarDesc =
@@ -739,7 +760,7 @@ export const NewsPillarWorkstation: React.FC<NewsPillarWorkstationProps> = ({
                     </span>
                     <span className="text-slate-500">{count}</span>
                   </div>
-                  <div className="text-[11px] font-mono text-[#D4AF37]">{SESSION_META[sk].hoursEat}</div>
+                  <div className="text-[11px] font-mono text-[#D4AF37]">{getSessionHoursLabel(sk)}</div>
                   <p className="text-[11px] text-slate-400 leading-snug">{SESSION_META[sk].summary}</p>
                 </button>
               );
@@ -781,14 +802,40 @@ export const NewsPillarWorkstation: React.FC<NewsPillarWorkstationProps> = ({
       </div>
 
       {/* Active Sub-Pillar Context Bar */}
-      <div className="px-4 sm:px-5 py-3.5 rounded-xl bg-[#0C1220] border border-slate-800/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+      <div className="px-4 sm:px-5 py-3.5 rounded-xl bg-[#0C1220] border border-slate-800/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="space-y-0.5">
           <h3 className="text-sm font-semibold text-white">{activeSubPillarTitle}</h3>
           <p className="text-xs text-slate-400">{activeSubPillarDesc}</p>
         </div>
-        <span className="text-[11px] font-mono text-slate-500 whitespace-nowrap shrink-0">
-          {visibleItems.length} {visibleItems.length === 1 ? 'event' : 'events'} · Click any row for full Buy/Sell playbook
-        </span>
+        <div className="flex items-center gap-3 flex-wrap shrink-0">
+          <div className="flex items-center gap-1 p-0.5 rounded-lg bg-slate-950/80 border border-slate-800/90 text-[10px] font-mono">
+            <button
+              type="button"
+              onClick={() => setVolatilityFilter('ALL')}
+              className={`px-2.5 py-1 rounded-md transition whitespace-nowrap ${
+                volatilityFilter === 'ALL'
+                  ? 'bg-[#D4AF37]/15 text-[#F3D36B] font-semibold'
+                  : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              All Events
+            </button>
+            <button
+              type="button"
+              onClick={() => setVolatilityFilter('HIGH_VOL')}
+              className={`px-2.5 py-1 rounded-md transition whitespace-nowrap ${
+                volatilityFilter === 'HIGH_VOL'
+                  ? 'bg-[#D4AF37]/15 text-[#F3D36B] font-semibold'
+                  : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              High-Volatility Only
+            </button>
+          </div>
+          <span className="text-[11px] font-mono text-slate-500 whitespace-nowrap">
+            {visibleItems.length} {visibleItems.length === 1 ? 'event' : 'events'}
+          </span>
+        </div>
       </div>
 
       {/* Level 3: Sub-Sub-Pillars (Individual News Releases + Conditional Buy/Sell Notes) */}
@@ -805,6 +852,7 @@ export const NewsPillarWorkstation: React.FC<NewsPillarWorkstationProps> = ({
               ? getNewsLifecycle(item.timestampMs, nowMs, item.currency)
               : null;
             const tag = getEventTypeTag(item.title);
+            const impactProfile = getNewsImpactProfile(item.title, item.currency, item.impact);
             const projection = buildDirectionalProjection({
               currency: item.currency,
               name: item.title,
@@ -861,6 +909,11 @@ export const NewsPillarWorkstation: React.FC<NewsPillarWorkstationProps> = ({
                           </span>
                         )}
                         <span className="text-white font-semibold">{item.currency}</span>
+                        <span
+                          className={`px-1.5 py-0.5 rounded border text-[10px] font-semibold whitespace-nowrap ${impactProfile.badgeClass}`}
+                        >
+                          {impactProfile.label}
+                        </span>
                         <span className="px-1.5 py-0.5 rounded bg-slate-900/90 border border-slate-700/80 text-[10px] text-slate-200 font-semibold">
                           {tag}
                         </span>
@@ -904,15 +957,16 @@ export const NewsPillarWorkstation: React.FC<NewsPillarWorkstationProps> = ({
                             .map((c) => `${c.pair}: ${c.action}`)
                             .join(' | ');
                           const msg = [
-                            `PivotFX News Alert — ${item.currency} [${tag}] ${item.title}`,
+                            `PivotFX News Alert — ${item.currency} [${impactProfile.label} · ${tag}] ${item.title}`,
                             `Time: ${lifecycle ? lifecycle.timestampLabel : `Typical ${item.eatTime}`} (${item.sessionLabel})`,
+                            `Expected Move: ${impactProfile.expectedPips} | Spread Risk: ${impactProfile.spreadRisk}`,
                             ...(item.forecast || item.previous
                               ? [`Forecast: ${item.forecast || '—'} | Previous: ${item.previous || '—'}`]
                               : []),
                             `Projection: ${projection.expectationSummary}`,
                             `Pairs: ${pairs}`,
                             `Reason: ${projection.reason}`,
-                            `Wait Rule: ${item.waitRule}`,
+                            `Execution Note: ${impactProfile.safeAction}`,
                           ].join('\n');
                           setSharePayload({
                             title: `Share ${item.currency} News Alert`,
@@ -956,23 +1010,42 @@ export const NewsPillarWorkstation: React.FC<NewsPillarWorkstationProps> = ({
                       <span className={`font-mono font-semibold text-[11px] ${biasClass}`}>
                         {projection.expectationSummary}
                       </span>
-                      {(item.forecast || item.previous) && (
-                        <div className="flex items-center gap-3 font-mono text-[11px] shrink-0">
-                          {item.forecast && (
-                            <span>
-                              <span className="text-slate-500 mr-1">Fcst</span>
-                              <strong className="text-white">{item.forecast}</strong>
-                            </span>
-                          )}
-                          {item.previous && (
-                            <span>
-                              <span className="text-slate-500 mr-1">Prev</span>
-                              <strong className="text-slate-300">{item.previous}</strong>
-                            </span>
-                          )}
-                        </div>
-                      )}
+                      <div className="flex items-center gap-3 font-mono text-[11px] shrink-0 flex-wrap">
+                        <span className="text-slate-400">
+                          Est. <strong className="text-slate-200">{impactProfile.expectedPips}</strong>
+                        </span>
+                        <span className="text-slate-400">
+                          Spread{' '}
+                          <strong
+                            className={
+                              impactProfile.spreadRisk === 'Severe'
+                                ? 'text-rose-300'
+                                : impactProfile.isHoliday
+                                ? 'text-slate-200'
+                                : 'text-amber-300'
+                            }
+                          >
+                            {impactProfile.spreadRisk}
+                          </strong>
+                        </span>
+                      </div>
                     </div>
+                    {(item.forecast || item.previous) && (
+                      <div className="flex flex-wrap items-center gap-3 font-mono text-[11px]">
+                        {item.forecast && (
+                          <span>
+                            <span className="text-slate-500 mr-1">Fcst</span>
+                            <strong className="text-white">{item.forecast}</strong>
+                          </span>
+                        )}
+                        {item.previous && (
+                          <span>
+                            <span className="text-slate-500 mr-1">Prev</span>
+                            <strong className="text-slate-300">{item.previous}</strong>
+                          </span>
+                        )}
+                      </div>
+                    )}
 
                     {/* Simplified clickable pair bias chips (open chart directly) */}
                     <div className="flex items-center gap-1.5 flex-wrap">
@@ -1006,7 +1079,39 @@ export const NewsPillarWorkstation: React.FC<NewsPillarWorkstationProps> = ({
                 {/* Expanded Sub-Sub-Pillar Action Playbook: Full Reason + Buy / Sell / Wait Note */}
                 {isExpanded && (
                   <div className="pl-5 pr-4 sm:pl-6 sm:pr-5 pb-5 pt-4 bg-[#090E18] border-t border-slate-800/70 space-y-3.5">
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11px] font-mono text-slate-400 pb-2.5 border-b border-slate-800/60">
+                      <span>
+                        Impact Tier:{' '}
+                        <strong className="text-slate-100">{impactProfile.label}</strong>
+                      </span>
+                      <span>
+                        Typical Range:{' '}
+                        <strong className="text-[#F3D36B]">{impactProfile.expectedPips}</strong>
+                      </span>
+                      <span>
+                        Spread Risk:{' '}
+                        <strong
+                          className={
+                            impactProfile.spreadRisk === 'Severe'
+                              ? 'text-rose-300'
+                              : impactProfile.isHoliday
+                              ? 'text-slate-200'
+                              : 'text-amber-300'
+                          }
+                        >
+                          {impactProfile.spreadRisk}
+                        </strong>
+                      </span>
+                    </div>
+
                     <p className="text-xs text-slate-300 leading-relaxed">{projection.reason}</p>
+
+                    <div className="p-3 rounded-xl bg-[#0C1220] border border-[#D4AF37]/25 text-xs text-slate-200 leading-relaxed">
+                      <span className="font-mono text-[10px] uppercase tracking-wider text-[#F3D36B] font-semibold mr-2">
+                        Safe Execution
+                      </span>
+                      {impactProfile.safeAction}
+                    </div>
 
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs leading-relaxed">
                       <div className="p-3.5 rounded-xl bg-[#0C1220] border border-slate-800/80 space-y-1.5">

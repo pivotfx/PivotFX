@@ -382,7 +382,7 @@ function buildWorkedExampleForLesson(lesson: PillarLesson): WorkedExampleSpec {
         { top: 1.2845, bottom: 1.2820, startIdx: 2, endIdx: 9, label: 'FVG Imbalance (25 pips)', color: 'sky' },
       ],
       bars: [
-        { label: 'B1', open: 1.2798, high: 1.2815, low: 1.2794, close: 1.2810, note: 'Quiet buildup just before NY Open (15:30 EAT).' },
+        { label: 'B1', open: 1.2798, high: 1.2815, low: 1.2794, close: 1.2810, note: 'Quiet buildup just before NY Open (12:30 UTC).' },
         { label: 'C1', open: 1.2810, high: 1.2820, low: 1.2804, close: 1.2818, note: 'CANDLE 1 of the FVG: mark its HIGH at 1.2820.' },
         { label: 'C2', open: 1.2818, high: 1.2856, low: 1.2816, close: 1.2853, tag: 'DISP', tagType: 'break', note: 'CANDLE 2: Huge 35-pip displacement bar! Buyers moved too fast, leaving unfilled orders.' },
         { label: 'C3', open: 1.2853, high: 1.2866, low: 1.2845, close: 1.2861, note: 'CANDLE 3: mark its LOW at 1.2845. The gap 1.2820–1.2845 is your Fair Value Gap!' },

@@ -17,7 +17,7 @@ import {
 import { LiveInteractiveCandleChart } from './LiveInteractiveCandleChart';
 import { ActiveMarketOrderPanel } from './ActiveMarketOrderPanel';
 import { DynamicPositionSizeCalculator } from './DynamicPositionSizeCalculator';
-import sessionWorldMapImg from '../../assets/images/session_world_map_1793873187765.jpg';
+import sessionWorldMapImg from '../../assets/images/session_world_map_1793873187765.webp';
 import {
   Globe,
   ShieldCheck,

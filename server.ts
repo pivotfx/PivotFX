@@ -2078,16 +2078,21 @@ async function startServer() {
           .map((item, idx) => {
             const ts = item.date ? Date.parse(item.date) : NaN;
             const ccy = String(item.country || 'USD').toUpperCase();
+            const imp = String(item.impact || '').toLowerCase();
             const title = String(item.title || 'High-Impact Macro Release').trim();
-            const isExtreme = /cpi|nfp|non-farm|fomc|rate|fed|ecb|boe|boj|gdp|powell/i.test(title);
+            const isHoliday = imp === 'holiday' || /holiday/i.test(title);
+            const isExtreme = !isHoliday && /cpi|nfp|non-farm|fomc|rate|fed|ecb|boe|boj|gdp|powell/i.test(title);
             const forecastNote = item.forecast ? ` Forecast ${item.forecast}${item.previous ? ` vs Prev ${item.previous}` : ''}.` : '';
+            const tradingDirective = isHoliday
+              ? `THIN LIQUIDITY (${ccy}): Expect slower ranges & occasional wider spreads — reduce size or focus on active pairs.`
+              : `NEWS SHIELD (${ccy}): Blackout -15m to +15m around release.${forecastNote}`;
             return {
               id: `ff-${idx}-${ccy}-${Number.isFinite(ts) ? ts : nowMs}`,
               currency: ccy,
               name: title,
               impact: (isExtreme ? 'EXTREME' : 'HIGH') as 'HIGH' | 'EXTREME',
               timestampMs: Number.isFinite(ts) ? ts : nowMs + 3600_000,
-              tradingDirective: `NEWS SHIELD (${ccy}): Blackout -15m to +15m around release.${forecastNote}`,
+              tradingDirective,
               forecast: item.forecast ? String(item.forecast).trim() : undefined,
               previous: item.previous ? String(item.previous).trim() : undefined
             };

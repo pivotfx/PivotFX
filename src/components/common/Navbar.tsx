@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { CurrencyPair, PageTab, TradeNotification } from '../../types';
 import { Logo } from './Logo';
+import { PWAInstallButton } from './PWAInstallButton';
 import {
   ActiveMarketOrder,
   MarketScanData,
@@ -363,6 +364,8 @@ export const Navbar: React.FC<NavbarProps> = ({
               </button>
             )}
 
+            <PWAInstallButton compact />
+
             <button
               onClick={onOpenLogoModal}
               title="PivotFx Brand Kit"
@@ -622,6 +625,9 @@ export const Navbar: React.FC<NavbarProps> = ({
               <Sparkles className="w-3.5 h-3.5 shrink-0" />
               <span>Brand Kit</span>
             </button>
+          </div>
+          <div className="flex justify-center pt-1">
+            <PWAInstallButton compact />
           </div>
         </div>
       )}

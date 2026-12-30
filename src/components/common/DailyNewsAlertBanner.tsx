@@ -12,7 +12,7 @@ import {
   getEventTypeTag,
   getNewsLifecycle,
 } from '../../utils/newsLifecycle';
-import { subscribeTimezoneChange } from '../../utils/timezonePreference';
+import { getActiveTimezone, subscribeTimezoneChange } from '../../utils/timezonePreference';
 import {
   ArrowRight,
   ChevronDown,
@@ -313,7 +313,16 @@ const DailyNewsAlertBannerInner: React.FC<DailyNewsAlertBannerProps> = ({
                   <span>
                     {entry.ev.currency} {entryTag}
                   </span>
-                  <span className="text-slate-500">{entry.lifecycle.eatTime.replace(' EAT', '')}</span>
+                  <span className="text-slate-500">
+                    {entry.ev.timestampMs
+                      ? new Date(entry.ev.timestampMs).toLocaleTimeString('en-GB', {
+                          timeZone: getActiveTimezone().timeZone,
+                          hour: '2-digit',
+                          minute: '2-digit',
+                          hour12: false,
+                        })
+                      : entry.lifecycle.eatTime.replace(' EAT', '')}
+                  </span>
                 </button>
               );
             })}

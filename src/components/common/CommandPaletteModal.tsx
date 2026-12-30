@@ -1,15 +1,19 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { CurrencyPair, PageTab } from '../../types';
 import { PILLARS_MASTERCLASS_DATA } from '../../data/pillarsMasterclassData';
-import { MarketScanData, globalLiveStream } from '../../utils/liveMarketEngine';
+import { MarketScanData, getUpcomingEconomicEvents, globalLiveStream } from '../../utils/liveMarketEngine';
+import { formatTimeInUserTz } from '../../utils/timezonePreference';
 import {
   ArrowRight,
   BarChart3,
+  BookOpen,
   Bot,
   Camera,
   ClipboardList,
   Compass,
+  HardDrive,
   Home,
+  Newspaper,
   Search,
   TrendingDown,
   TrendingUp,
@@ -21,11 +25,12 @@ interface CommandPaletteModalProps {
   onClose: () => void;
   onSelectTab: (tab: PageTab) => void;
   onOpenPair: (pair: CurrencyPair) => void;
+  onOpenBackup?: () => void;
 }
 
 interface PaletteEntry {
   id: string;
-  group: 'Live Markets' | 'Execution Tools' | 'Academy Pillars';
+  group: 'Live Markets' | 'Execution Tools' | 'Academy Pillars' | 'Upcoming News' | 'Lessons';
   title: string;
   subtitle: string;
   searchKeywords: string;
@@ -40,7 +45,8 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
   isOpen,
   onClose,
   onSelectTab,
-  onOpenPair
+  onOpenPair,
+  onOpenBackup
 }) => {
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
@@ -142,7 +148,23 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
           onClose();
           globalLiveStream.requestOpenScannerView('advisor');
         }
-      }
+      },
+      ...(onOpenBackup
+        ? [
+            {
+              id: 'tool-backup',
+              group: 'Execution Tools' as const,
+              title: 'Backup & Restore Data (JSON)',
+              subtitle: 'Export or import lesson progress, journals, alerts & account settings',
+              searchKeywords: 'backup restore export import json save progress journal settings localstorage',
+              icon: <HardDrive className="w-4 h-4 text-[#D4AF37]" />,
+              onExecute: () => {
+                onClose();
+                onOpenBackup();
+              }
+            }
+          ]
+        : [])
     ];
 
     const pillarItems: PaletteEntry[] = [
@@ -150,7 +172,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
         id: 'nav-landing',
         group: 'Academy Pillars',
         title: 'Home — Institutional Prop Desk Hub',
-        subtitle: 'Session macro directive, top trending mover, and 9 academy pillars',
+        subtitle: 'Session macro directive, 4-step path, spotlight setups, and 10 academy pillars',
         searchKeywords: 'home landing dashboard main desk',
         icon: <Home className="w-4 h-4 text-[#D4AF37]" />,
         onExecute: () => {
@@ -172,18 +194,61 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
       }))
     ];
 
-    const all = [...marketItems, ...toolItems, ...pillarItems];
+    const newsItems: PaletteEntry[] = q
+      ? getUpcomingEconomicEvents()
+          .slice(0, 12)
+          .map((ev) => ({
+            id: `news-${ev.id}`,
+            group: 'Upcoming News' as const,
+            title: `${ev.currency} · ${ev.name}`,
+            subtitle: `${ev.impact} · ${ev.timestampMs ? formatTimeInUserTz(ev.timestampMs, false) : ev.timeEAT} · ${ev.tradingDirective.slice(0, 72)}`,
+            searchKeywords: `news calendar economic event ${ev.currency} ${ev.name} ${ev.impact}`.toLowerCase(),
+            icon: <Newspaper className="w-4 h-4 text-amber-300" />,
+            onExecute: () => {
+              onSelectTab('/news-radar');
+              onClose();
+            }
+          }))
+      : [];
+
+    const lessonItems: PaletteEntry[] = q
+      ? PILLARS_MASTERCLASS_DATA.flatMap((p) =>
+          p.lessons.map((l) => ({
+            id: `lesson-${p.id}-${l.id}`,
+            group: 'Lessons' as const,
+            title: `P${p.number} · Lesson ${l.number}: ${l.title}`,
+            subtitle: l.concept || l.summary,
+            searchKeywords: `lesson ${l.number} ${l.title} ${l.concept} ${l.summary} ${p.title} ${p.number}`.toLowerCase(),
+            icon: <BookOpen className="w-4 h-4 text-sky-300" />,
+            onExecute: () => {
+              try {
+                window.sessionStorage.setItem('pivotfx_pending_lesson_id', l.id);
+              } catch {
+                // ignore storage errors
+              }
+              onSelectTab(p.id);
+              window.dispatchEvent(
+                new CustomEvent('pivotfx:open-lesson', { detail: { pillarId: p.id, lessonId: l.id } })
+              );
+              onClose();
+            }
+          }))
+        )
+      : [];
+
+    const all = [...marketItems, ...toolItems, ...pillarItems, ...newsItems, ...lessonItems];
     if (!q) {
-      // Show top 6 markets + tools + pillars cleanly when query is empty
       return [...marketItems.slice(0, 6), ...toolItems, ...pillarItems];
     }
-    return all.filter(
-      (item) =>
-        item.title.toLowerCase().includes(q) ||
-        item.subtitle.toLowerCase().includes(q) ||
-        item.searchKeywords.includes(q)
-    );
-  }, [markets, query, onClose, onOpenPair, onSelectTab]);
+    return all
+      .filter(
+        (item) =>
+          item.title.toLowerCase().includes(q) ||
+          item.subtitle.toLowerCase().includes(q) ||
+          item.searchKeywords.includes(q)
+      )
+      .slice(0, 30);
+  }, [markets, query, onClose, onOpenPair, onSelectTab, onOpenBackup]);
 
   useEffect(() => {
     setActiveIndex(0);
@@ -232,7 +297,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Jump to any market (EUR/USD, XAU/USD, BTC), Pillar 01–09, Camera OCR, or Trade Log..."
+            placeholder="Search markets, lessons, news, Pillar 01–10, Camera OCR, or Backup..."
             className="flex-1 bg-transparent text-sm text-white placeholder:text-slate-500 outline-none"
           />
           <button

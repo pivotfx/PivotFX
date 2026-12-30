@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { ArrowUpRight, ArrowDownRight, Activity } from 'lucide-react';
 import { globalLiveStream, getPairSpecs, INITIAL_MARKETS_DATA } from '../../utils/liveMarketEngine';
+import { getActiveTimezone, subscribeTimezoneChange } from '../../utils/timezonePreference';
 
 interface TickerItem {
   pair: string;
@@ -39,13 +40,18 @@ export const MarketTicker: React.FC = () => {
   const [liveConnected, setLiveConnected] = useState<boolean>(
     () => globalLiveStream.getState().liveFeedConnected
   );
+  const [tzLabel, setTzLabel] = useState<string>(() => getActiveTimezone().label);
 
   useEffect(() => {
     const unsubscribe = globalLiveStream.subscribe((streamState) => {
       setRates(toTickerItems(streamState.markets));
       setLiveConnected(streamState.liveFeedConnected);
     });
-    return () => unsubscribe();
+    const unsubTz = subscribeTimezoneChange(() => setTzLabel(getActiveTimezone().label));
+    return () => {
+      unsubscribe();
+      unsubTz();
+    };
   }, []);
 
   return (
@@ -89,7 +95,7 @@ export const MarketTicker: React.FC = () => {
         </div>
 
         <div className="hidden lg:flex items-center gap-1.5 shrink-0 text-[11px] text-slate-400 font-mono">
-          <span className="text-[#00C261] font-bold">EAT (UTC+3)</span>
+          <span className="text-[#00C261] font-bold whitespace-nowrap">{tzLabel}</span>
         </div>
       </div>
     </div>

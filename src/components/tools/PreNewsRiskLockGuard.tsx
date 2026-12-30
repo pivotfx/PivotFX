@@ -46,6 +46,7 @@ export const PreNewsRiskLockGuard: React.FC<PreNewsRiskLockGuardProps> = ({
   const blockingEvent = useMemo(() => {
     const currencies = getRelevantCurrenciesForPair(pair);
     return events.find((ev) => {
+      if (/holiday/i.test(ev.name)) return false;
       const ccy = ev.currency.toUpperCase();
       if (!currencies.includes(ccy)) return false;
       const targetMs = ev.timestampMs ?? nowMs + ev.minutesUntil * 60_000;
