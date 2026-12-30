@@ -2767,6 +2767,14 @@ async function startServer() {
     }
   });
 
+  // Return proper JSON 404 for unknown /api/* routes instead of SPA index.html
+  app.use('/api', (req, res) => {
+    res.status(404).json({
+      error: 'API endpoint not found',
+      path: req.originalUrl,
+    });
+  });
+
   if (!isProduction) {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({

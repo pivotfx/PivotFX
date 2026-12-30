@@ -15,6 +15,7 @@ import { StrategyAccuracyDesk } from '../components/common/StrategyAccuracyDesk'
 import {
   formatDateInUserTz,
   formatTimeInUserTz,
+  getActiveTimezone,
   subscribeTimezoneChange,
 } from '../utils/timezonePreference';
 import heroDeskImg from '../assets/images/hero_desk_telemetry_1793873187661.jpg';
@@ -75,11 +76,14 @@ export const LandingPage: React.FC<LandingPageProps> = ({
 }) => {
   const [heroImgFailed, setHeroImgFailed] = useState<boolean>(false);
   const [liveMarkets, setLiveMarkets] = useState(() => globalLiveStream.getState().markets);
+  const [activeTzLabel, setActiveTzLabel] = useState<string>(() => getActiveTimezone().label);
 
   useEffect(() => {
     const unsub = globalLiveStream.subscribe((next) => setLiveMarkets(next.markets));
+    const unsubTz = subscribeTimezoneChange(() => setActiveTzLabel(getActiveTimezone().label));
     return () => {
       unsub();
+      unsubTz();
     };
   }, []);
 
@@ -260,8 +264,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 <span className="font-mono text-[10px] font-semibold tracking-wider text-slate-100 uppercase leading-none truncate">
                   PIVOT FX PROP DESK
                 </span>
-                <span className="font-mono text-[9px] text-slate-400 leading-tight mt-0.5 truncate">
-                  NAIROBI · UTC+3 (EAT)
+                <span className="font-mono text-[9px] text-slate-400 leading-tight mt-0.5 truncate uppercase">
+                  {activeTzLabel}
                 </span>
               </div>
             </div>
