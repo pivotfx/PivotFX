@@ -11,10 +11,12 @@ import {
   getCurrencyDeskMeta,
   getEventTypeTag,
   getNewsLifecycle,
+  summarizeUpcomingHolidays,
 } from '../../utils/newsLifecycle';
 import { getActiveTimezone, subscribeTimezoneChange } from '../../utils/timezonePreference';
 import {
   ArrowRight,
+  CalendarOff,
   ChevronDown,
   ChevronUp,
   Clock,
@@ -47,6 +49,9 @@ const DailyNewsAlertBannerInner: React.FC<DailyNewsAlertBannerProps> = ({
     const tickId = window.setInterval(() => {
       if (!document.hidden) setNowMs(Date.now());
     }, 1000);
+    const refreshId = window.setInterval(() => {
+      if (!document.hidden) void refreshLiveEconomicCalendar(false);
+    }, 10 * 60_000);
     const handleVisibility = () => {
       if (!document.hidden) {
         setNowMs(Date.now());
@@ -58,6 +63,7 @@ const DailyNewsAlertBannerInner: React.FC<DailyNewsAlertBannerProps> = ({
       unsub();
       unsubTz();
       window.clearInterval(tickId);
+      window.clearInterval(refreshId);
       document.removeEventListener('visibilitychange', handleVisibility);
     };
   }, []);
@@ -95,13 +101,40 @@ const DailyNewsAlertBannerInner: React.FC<DailyNewsAlertBannerProps> = ({
     return activeEntries[0];
   }, [activeEntries, selectedEventId]);
 
+  const holidaySummary = useMemo(
+    () => summarizeUpcomingHolidays(events, nowMs, 36),
+    [events, nowMs]
+  );
+
   // When 2 hours have passed and no active/upcoming-today/within-2h events exist,
   // exit the Landing Page completely to give full room to incoming news and the hero.
   if (!active) {
-    return null;
+    if (holidaySummary.count === 0) return null;
+    return (
+      <div className="px-4 py-2.5 rounded-xl bg-[#0C1220] border border-slate-700/80 flex flex-wrap items-center justify-between gap-2 text-xs font-mono">
+        <div className="flex items-center gap-2 text-slate-200 min-w-0">
+          <CalendarOff className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
+          <span className="font-semibold text-[#F3D36B] whitespace-nowrap">
+            {holidaySummary.hasToday ? 'Bank Holiday Today:' : 'Upcoming Bank Holidays:'}
+          </span>
+          <span className="text-slate-300 truncate">
+            {holidaySummary.currencies.join(', ')} — Expect thin liquidity &amp; slower breakouts
+          </span>
+        </div>
+        <button
+          type="button"
+          onClick={onOpenNewsPillar}
+          className="text-[#D4AF37] hover:text-white inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition"
+        >
+          <span>View Calendar</span>
+          <ArrowRight className="w-3.5 h-3.5" />
+        </button>
+      </div>
+    );
   }
 
   const { ev, lifecycle } = active;
+  const isHoliday = ev.impact === 'HOLIDAY' || /holiday/i.test(ev.name);
   const desk = getCurrencyDeskMeta(ev.currency);
   const tag = getEventTypeTag(ev.name);
   const projection = buildDirectionalProjection(ev);
@@ -224,22 +257,36 @@ const DailyNewsAlertBannerInner: React.FC<DailyNewsAlertBannerProps> = ({
             >
               {ev.name}
             </button>
-            <div className="flex items-start gap-2 text-xs leading-relaxed">
-              {projection.biasDirection === 'SELL' ? (
-                <TrendingDown className={`w-4 h-4 shrink-0 mt-0.5 ${biasTextClass}`} />
-              ) : (
-                <TrendingUp className={`w-4 h-4 shrink-0 mt-0.5 ${biasTextClass}`} />
-              )}
-              <p className="text-slate-300">
-                <strong className={`font-mono mr-1.5 ${biasTextClass}`}>
-                  {projection.expectationSummary}
-                </strong>
-                <span className="text-slate-400 hidden sm:inline">{projection.reason}</span>
-              </p>
-            </div>
+            {isHoliday ? (
+              <div className="flex items-start gap-2 text-xs leading-relaxed">
+                <CalendarOff className="w-4 h-4 shrink-0 mt-0.5 text-[#F3D36B]" />
+                <p className="text-slate-300">
+                  <strong className="font-mono mr-1.5 text-[#F3D36B]">
+                    Bank Holiday · Thin Liquidity
+                  </strong>
+                  <span className="text-slate-400">
+                    Major {ev.currency} desks are closed. Expect slower ranges, occasional false breakouts &amp; wider off-hours spreads — no news blackout needed.
+                  </span>
+                </p>
+              </div>
+            ) : (
+              <div className="flex items-start gap-2 text-xs leading-relaxed">
+                {projection.biasDirection === 'SELL' ? (
+                  <TrendingDown className={`w-4 h-4 shrink-0 mt-0.5 ${biasTextClass}`} />
+                ) : (
+                  <TrendingUp className={`w-4 h-4 shrink-0 mt-0.5 ${biasTextClass}`} />
+                )}
+                <p className="text-slate-300">
+                  <strong className={`font-mono mr-1.5 ${biasTextClass}`}>
+                    {projection.expectationSummary}
+                  </strong>
+                  <span className="text-slate-400 hidden sm:inline">{projection.reason}</span>
+                </p>
+              </div>
+            )}
           </div>
 
-          {(ev.forecast || ev.previous) && (
+          {!isHoliday && (ev.forecast || ev.previous) && (
             <div className="flex items-center gap-3 px-3 py-1.5 rounded-lg bg-[#070A11]/70 border border-slate-800/80 text-[11px] font-mono shrink-0 self-start lg:self-auto">
               {ev.forecast && (
                 <span>
@@ -257,34 +304,73 @@ const DailyNewsAlertBannerInner: React.FC<DailyNewsAlertBannerProps> = ({
           )}
         </div>
 
-        {/* Simplified Multi-Pair Projection Strip (click any pair to open its chart) */}
-        <div className="flex items-center gap-2 flex-wrap pt-1">
-          <span className="text-[10px] font-mono text-slate-500 uppercase tracking-wider shrink-0">
-            Pair Bias:
-          </span>
-          {projection.pairCalls.map((call) => {
-            const chipClass =
-              call.action === 'BUY'
-                ? 'bg-emerald-500/12 border-emerald-500/35 text-emerald-300 hover:bg-emerald-500/20'
-                : call.action === 'SELL'
-                ? 'bg-rose-500/12 border-rose-500/35 text-rose-300 hover:bg-rose-500/20'
-                : 'bg-slate-900/80 border-slate-700/80 text-slate-300 hover:text-white';
-            return (
-              <button
-                key={call.pair}
-                type="button"
-                onClick={() => onOpenPair?.(call.pair)}
-                disabled={!onOpenPair}
-                className={`min-h-[28px] px-2.5 py-1 rounded-md border text-[11px] font-mono inline-flex items-center gap-1.5 transition whitespace-nowrap ${chipClass}`}
-                title={`${call.pair} ${call.action} · ${call.note}`}
-              >
-                <span className="text-white font-semibold">{call.pair}</span>
-                <span className="font-bold">{call.action}</span>
-                <span className="text-[10px] opacity-75 hidden sm:inline">· {call.note}</span>
-              </button>
-            );
-          })}
-        </div>
+        {/* Simplified Multi-Pair Projection Strip (hidden on bank holidays) */}
+        {!isHoliday ? (
+          <div className="flex items-center gap-2 flex-wrap pt-1">
+            <span className="text-[10px] font-mono text-slate-500 uppercase tracking-wider shrink-0">
+              Pair Bias:
+            </span>
+            {projection.pairCalls.map((call) => {
+              const chipClass =
+                call.action === 'BUY'
+                  ? 'bg-emerald-500/12 border-emerald-500/35 text-emerald-300 hover:bg-emerald-500/20'
+                  : call.action === 'SELL'
+                  ? 'bg-rose-500/12 border-rose-500/35 text-rose-300 hover:bg-rose-500/20'
+                  : 'bg-slate-900/80 border-slate-700/80 text-slate-300 hover:text-white';
+              return (
+                <button
+                  key={call.pair}
+                  type="button"
+                  onClick={() => onOpenPair?.(call.pair)}
+                  disabled={!onOpenPair}
+                  className={`min-h-[28px] px-2.5 py-1 rounded-md border text-[11px] font-mono inline-flex items-center gap-1.5 transition whitespace-nowrap ${chipClass}`}
+                  title={`${call.pair} ${call.action} · ${call.note}`}
+                >
+                  <span className="text-white font-semibold">{call.pair}</span>
+                  <span className="font-bold">{call.action}</span>
+                  <span className="text-[10px] opacity-75 hidden sm:inline">· {call.note}</span>
+                </button>
+              );
+            })}
+          </div>
+        ) : (
+          holidaySummary.count > 0 && (
+            <div className="flex items-center gap-2 flex-wrap pt-1 text-[11px] font-mono text-slate-300">
+              <span className="text-[10px] text-slate-500 uppercase tracking-wider">
+                Closed / Thin Desks ({holidaySummary.currencies.length}):
+              </span>
+              {holidaySummary.currencies.map((ccy) => (
+                <span
+                  key={ccy}
+                  className="px-2 py-0.5 rounded-md bg-slate-900/90 border border-slate-700/80 text-slate-200 font-semibold"
+                >
+                  {ccy}
+                </span>
+              ))}
+            </div>
+          )
+        )}
+
+        {/* Secondary Live Holiday Strip when highlighting a real news event */}
+        {!isHoliday && holidaySummary.count > 0 && (
+          <div className="px-3 py-2 rounded-lg bg-[#070A11]/75 border border-slate-700/70 flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono">
+            <span className="inline-flex items-center gap-1.5 text-slate-300">
+              <CalendarOff className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
+              <strong className="text-[#F3D36B]">
+                {holidaySummary.hasToday ? 'Bank Holiday Today:' : 'Upcoming Holidays:'}
+              </strong>
+              <span>{holidaySummary.currencies.join(', ')} (thin liquidity)</span>
+            </span>
+            <button
+              type="button"
+              onClick={onOpenNewsPillar}
+              className="text-[#D4AF37] hover:text-white inline-flex items-center gap-1 transition"
+            >
+              <span>Details</span>
+              <ArrowRight className="w-3 h-3" />
+            </button>
+          </div>
+        )}
 
         {/* Bottom Switcher Row when multiple events are active/scheduled today */}
         {activeEntries.length > 1 && (

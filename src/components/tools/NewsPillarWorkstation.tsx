@@ -13,6 +13,7 @@ import {
   getEventTypeTag,
   getNewsImpactProfile,
   getNewsLifecycle,
+  summarizeUpcomingHolidays,
 } from '../../utils/newsLifecycle';
 import {
   formatTimeInUserTz,
@@ -23,6 +24,7 @@ import {
   Bell,
   BellOff,
   Calendar,
+  CalendarOff,
   ChevronDown,
   ChevronUp,
   Clock,
@@ -59,7 +61,7 @@ interface NewsSubItem {
   localTime: string;
   tzLabel: string;
   timestampMs?: number;
-  impact: 'HIGH' | 'EXTREME';
+  impact: 'HOLIDAY' | 'MEDIUM' | 'HIGH' | 'EXTREME';
   forecast?: string;
   previous?: string;
   affectedPairs: CurrencyPair[];
@@ -433,7 +435,7 @@ export const NewsPillarWorkstation: React.FC<NewsPillarWorkstationProps> = ({
   const [selectedDay, setSelectedDay] = useState<DayKey>(() => getEatDayKey(Date.now()));
   const [selectedSession, setSelectedSession] = useState<SessionKey>('NY');
   const [selectedCategory, setSelectedCategory] = useState<CategoryKey>('INFLATION');
-  const [volatilityFilter, setVolatilityFilter] = useState<'ALL' | 'HIGH_VOL'>('ALL');
+  const [volatilityFilter, setVolatilityFilter] = useState<'ALL' | 'HIGH_VOL' | 'HOLIDAYS'>('ALL');
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [sharePayload, setSharePayload] = useState<{
     title: string;
@@ -552,7 +554,15 @@ export const NewsPillarWorkstation: React.FC<NewsPillarWorkstationProps> = ({
     return [...liveSubItems, ...supplements];
   }, [liveSubItems]);
 
+  const holidaySummary = useMemo(
+    () => summarizeUpcomingHolidays(rawEvents, nowMs, 48),
+    [rawEvents, nowMs]
+  );
+
   const visibleItems = useMemo(() => {
+    if (volatilityFilter === 'HOLIDAYS') {
+      return allItems.filter((i) => i.impact === 'HOLIDAY' || /holiday/i.test(i.title));
+    }
     const base =
       mode === 'DAY'
         ? allItems.filter((i) => i.day === selectedDay)
@@ -560,7 +570,7 @@ export const NewsPillarWorkstation: React.FC<NewsPillarWorkstationProps> = ({
         ? allItems.filter((i) => i.sessionKey === selectedSession)
         : allItems.filter((i) => i.categoryKey === selectedCategory);
     if (volatilityFilter === 'HIGH_VOL') {
-      return base.filter((i) => !/holiday/i.test(i.title));
+      return base.filter((i) => i.impact !== 'HOLIDAY' && !/holiday/i.test(i.title));
     }
     return base;
   }, [allItems, mode, selectedDay, selectedSession, selectedCategory, volatilityFilter]);
@@ -801,11 +811,47 @@ export const NewsPillarWorkstation: React.FC<NewsPillarWorkstationProps> = ({
         )}
       </div>
 
+      {/* Live Bank Holiday Strip (shown whenever any bank holiday falls within the next 48h) */}
+      {holidaySummary.count > 0 && (
+        <div className="px-4 sm:px-5 py-3 rounded-xl bg-[#0C1220] border border-[#D4AF37]/30 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs font-mono">
+          <div className="flex items-start sm:items-center gap-2 min-w-0">
+            <CalendarOff className="w-4 h-4 text-[#D4AF37] shrink-0 mt-0.5 sm:mt-0" />
+            <div className="min-w-0">
+              <strong className="text-[#F3D36B] mr-1.5">
+                {holidaySummary.hasToday ? 'Bank Holiday Active Today:' : 'Upcoming Bank Holidays (48h):'}
+              </strong>
+              <span className="text-slate-300">
+                {holidaySummary.labels.slice(0, 4).join(' · ')}
+              </span>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() =>
+              setVolatilityFilter((prev) => (prev === 'HOLIDAYS' ? 'ALL' : 'HOLIDAYS'))
+            }
+            className="min-h-[30px] px-3 py-1 rounded-lg bg-[#D4AF37]/15 hover:bg-[#D4AF37]/25 border border-[#D4AF37]/40 text-[#F3D36B] text-[11px] font-semibold whitespace-nowrap shrink-0 transition"
+          >
+            {volatilityFilter === 'HOLIDAYS'
+              ? 'Show Normal Schedule'
+              : `Filter Holidays (${holidaySummary.count})`}
+          </button>
+        </div>
+      )}
+
       {/* Active Sub-Pillar Context Bar */}
       <div className="px-4 sm:px-5 py-3.5 rounded-xl bg-[#0C1220] border border-slate-800/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="space-y-0.5">
-          <h3 className="text-sm font-semibold text-white">{activeSubPillarTitle}</h3>
-          <p className="text-xs text-slate-400">{activeSubPillarDesc}</p>
+          <h3 className="text-sm font-semibold text-white">
+            {volatilityFilter === 'HOLIDAYS'
+              ? 'Bank Holidays & Thin-Liquidity Days'
+              : activeSubPillarTitle}
+          </h3>
+          <p className="text-xs text-slate-400">
+            {volatilityFilter === 'HOLIDAYS'
+              ? 'No news blackout needed on bank holidays — expect slower ranges, false breakouts, and occasional wider spreads.'
+              : activeSubPillarDesc}
+          </p>
         </div>
         <div className="flex items-center gap-3 flex-wrap shrink-0">
           <div className="flex items-center gap-1 p-0.5 rounded-lg bg-slate-950/80 border border-slate-800/90 text-[10px] font-mono">
@@ -829,7 +875,18 @@ export const NewsPillarWorkstation: React.FC<NewsPillarWorkstationProps> = ({
                   : 'text-slate-400 hover:text-white'
               }`}
             >
-              High-Volatility Only
+              High-Volatility
+            </button>
+            <button
+              type="button"
+              onClick={() => setVolatilityFilter('HOLIDAYS')}
+              className={`px-2.5 py-1 rounded-md transition whitespace-nowrap ${
+                volatilityFilter === 'HOLIDAYS'
+                  ? 'bg-[#D4AF37]/15 text-[#F3D36B] font-semibold'
+                  : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              Holidays{holidaySummary.count > 0 ? ` (${holidaySummary.count})` : ''}
             </button>
           </div>
           <span className="text-[11px] font-mono text-slate-500 whitespace-nowrap">

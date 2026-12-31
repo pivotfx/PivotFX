@@ -623,19 +623,19 @@ export interface NewsImpactProfile {
 export function getNewsImpactProfile(
   name: string,
   currency: string,
-  impact: 'HIGH' | 'EXTREME' = 'HIGH'
+  impact: 'HOLIDAY' | 'MEDIUM' | 'HIGH' | 'EXTREME' = 'HIGH'
 ): NewsImpactProfile {
   const ccy = currency.toUpperCase();
   const title = name || '';
 
-  if (/holiday/i.test(title)) {
+  if (impact === 'HOLIDAY' || /holiday/i.test(title)) {
     return {
       tier: 'LOW_LIQUIDITY',
-      label: 'Thin Liquidity',
+      label: 'Bank Holiday · Thin Liquidity',
       expectedPips: 'Slow range / low volume',
       spreadRisk: 'Wider Off-Hours',
-      safeAction: `No blackout needed — avoid forcing breakouts on ${ccy} pairs and reduce lot size if spreads widen.`,
-      badgeClass: 'bg-slate-800/80 border-slate-600/70 text-slate-300',
+      safeAction: `No news blackout needed — banks in ${ccy} are closed. Avoid forcing breakouts and reduce size if spreads widen.`,
+      badgeClass: 'bg-slate-800/85 border-slate-600/75 text-slate-200',
       isHoliday: true,
     };
   }
@@ -651,6 +651,18 @@ export function getNewsImpactProfile(
       spreadRisk: 'Severe',
       safeAction: `Strict blackout -15m to +15m around release. Wait for the first 15m candle close & spread normalization on ${ccy} pairs.`,
       badgeClass: 'bg-rose-500/15 border-rose-500/40 text-rose-300',
+      isHoliday: false,
+    };
+  }
+
+  if (impact === 'MEDIUM') {
+    return {
+      tier: 'MODERATE',
+      label: 'Medium Impact',
+      expectedPips: '20–45 pips',
+      spreadRisk: 'Slightly Elevated',
+      safeAction: `Check broker spread just before release; avoid ultra-tight stops during the release minute on ${ccy} pairs.`,
+      badgeClass: 'bg-sky-500/15 border-sky-500/40 text-sky-300',
       isHoliday: false,
     };
   }
@@ -675,6 +687,44 @@ export function getNewsImpactProfile(
     safeAction: `Verify current broker spread before entry and avoid tight stop-losses directly inside the release minute.`,
     badgeClass: 'bg-sky-500/15 border-sky-500/40 text-sky-300',
     isHoliday: false,
+  };
+}
+
+export interface HolidaySummary {
+  currencies: string[];
+  labels: string[];
+  count: number;
+  hasToday: boolean;
+}
+
+export function summarizeUpcomingHolidays(
+  events: Array<{ currency: string; name: string; impact?: string; timestampMs?: number }>,
+  nowMs: number,
+  horizonHours = 36
+): HolidaySummary {
+  const todayKey = getUserTzDateKey(nowMs);
+  const ccySet = new Set<string>();
+  const labelSet = new Set<string>();
+  let hasToday = false;
+
+  for (const ev of events) {
+    const isHol = ev.impact === 'HOLIDAY' || /holiday/i.test(ev.name || '');
+    if (!isHol) continue;
+    const ts = ev.timestampMs ?? nowMs;
+    const diffHrs = (ts - nowMs) / 3_600_000;
+    if (diffHrs < -16 || diffHrs > horizonHours) continue;
+    ccySet.add(ev.currency.toUpperCase());
+    labelSet.add(ev.name);
+    if (getUserTzDateKey(ts) === todayKey || (diffHrs >= -12 && diffHrs <= 12)) {
+      hasToday = true;
+    }
+  }
+
+  return {
+    currencies: Array.from(ccySet),
+    labels: Array.from(labelSet),
+    count: labelSet.size,
+    hasToday,
   };
 }
 

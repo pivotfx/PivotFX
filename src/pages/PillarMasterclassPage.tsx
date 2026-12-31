@@ -34,6 +34,7 @@ const NewsPillarWorkstation = lazy(() =>
 import { PILLARS_MASTERCLASS_DATA } from '../data/pillarsMasterclassData';
 import { LessonCandleIllustration } from '../components/common/LessonCandleIllustration';
 import { LessonExpoundedMastery } from '../components/masterclass/LessonExpoundedMastery';
+import { VisualConceptAtlas } from '../components/masterclass/VisualConceptAtlas';
 import {
   ArrowLeft,
   CheckCircle2,
@@ -407,6 +408,9 @@ export const PillarMasterclassPage: React.FC<PillarMasterclassPageProps> = ({
                   </div>
                 </div>
 
+                {/* Step 1B: Clickable Visual Concept & Strategy Field Guide Cards */}
+                <VisualConceptAtlas mode="lesson" lesson={selectedLesson} pillarId={pillar.id} />
+
                 {/* Step 2: Static Worked Chart Example, Study Notes & Past Closed Trades */}
                 <LessonCandleIllustration lesson={selectedLesson} />
 
@@ -515,6 +519,9 @@ export const PillarMasterclassPage: React.FC<PillarMasterclassPageProps> = ({
                 </button>
               )}
             </div>
+
+            {/* Interactive 10-Card Visual Concept & Strategy Field Guide */}
+            <VisualConceptAtlas mode="chamber" pillarId={pillar.id} />
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {filteredLessons.map((lesson) => {

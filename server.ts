@@ -1963,7 +1963,7 @@ async function startServer() {
       id: string;
       currency: string;
       name: string;
-      impact: 'HIGH' | 'EXTREME';
+      impact: 'HOLIDAY' | 'MEDIUM' | 'HIGH' | 'EXTREME';
       timeEAT: string;
       timestampMs: number;
       minutesUntil: number;
@@ -1981,7 +1981,7 @@ async function startServer() {
         id: string;
         currency: string;
         name: string;
-        impact: 'HIGH' | 'EXTREME';
+        impact: 'HOLIDAY' | 'MEDIUM' | 'HIGH' | 'EXTREME';
         timestampMs: number;
         tradingDirective: string;
         forecast?: string;
@@ -2021,7 +2021,7 @@ async function startServer() {
         };
       });
 
-    if (calendarCache && nowMs - calendarCache.fetchedAt < 15 * 60 * 1000) {
+    if (calendarCache && nowMs - calendarCache.fetchedAt < 10 * 60 * 1000) {
       res.json({
         fetchedAt: calendarCache.fetchedAt,
         source: calendarCache.source,
@@ -2064,33 +2064,67 @@ async function startServer() {
       }
 
       if (rawEvents.length > 0) {
-        const trackedCurrencies = new Set(['USD', 'EUR', 'GBP', 'JPY', 'CHF', 'CAD', 'AUD', 'XAU']);
+        const trackedCurrencies = new Set(['USD', 'EUR', 'GBP', 'JPY', 'CHF', 'CAD', 'AUD', 'NZD', 'XAU']);
         const utcDay = new Date(nowMs).getUTCDay();
-        const horizonHours = utcDay === 0 || utcDay === 6 ? 96 : 72;
+        const horizonHours = utcDay === 0 || utcDay === 6 ? 120 : 96;
         const seenKeys = new Set<string>();
 
-        const parsed = rawEvents
+        type ParsedCalEvent = {
+          id: string;
+          currency: string;
+          name: string;
+          impact: 'HOLIDAY' | 'MEDIUM' | 'HIGH' | 'EXTREME';
+          timestampMs: number;
+          tradingDirective: string;
+          forecast?: string;
+          previous?: string;
+        };
+
+        const rawParsed: ParsedCalEvent[] = rawEvents
           .filter((item) => {
             const ccy = String(item.country || '').toUpperCase();
             const imp = String(item.impact || '').toLowerCase();
-            return trackedCurrencies.has(ccy) && (imp === 'high' || imp === 'holiday');
+            const title = String(item.title || '');
+            if (!trackedCurrencies.has(ccy)) return false;
+            if (imp === 'high' || imp === 'holiday') return true;
+            if (imp === 'medium') {
+              return /pmi|ism|adp|retail|cpi|ppi|gdp|jobless|claims|payroll|sentiment|confidence|speaks|speech|minutes|rate|employment|trade balance|housing/i.test(
+                title
+              );
+            }
+            return false;
           })
           .map((item, idx) => {
             const ts = item.date ? Date.parse(item.date) : NaN;
             const ccy = String(item.country || 'USD').toUpperCase();
             const imp = String(item.impact || '').toLowerCase();
-            const title = String(item.title || 'High-Impact Macro Release').trim();
+            const title = String(item.title || 'Macro Release').trim();
             const isHoliday = imp === 'holiday' || /holiday/i.test(title);
-            const isExtreme = !isHoliday && /cpi|nfp|non-farm|fomc|rate|fed|ecb|boe|boj|gdp|powell/i.test(title);
-            const forecastNote = item.forecast ? ` Forecast ${item.forecast}${item.previous ? ` vs Prev ${item.previous}` : ''}.` : '';
+            const isExtreme =
+              !isHoliday &&
+              /cpi|nfp|non-farm|fomc|rate decision|interest rate|federal funds|ecb|boe|boj|gdp|powell|payroll/i.test(
+                title
+              );
+            const resolvedImpact: 'HOLIDAY' | 'MEDIUM' | 'HIGH' | 'EXTREME' = isHoliday
+              ? 'HOLIDAY'
+              : imp === 'medium'
+              ? 'MEDIUM'
+              : isExtreme
+              ? 'EXTREME'
+              : 'HIGH';
+            const forecastNote = item.forecast
+              ? ` Forecast ${item.forecast}${item.previous ? ` vs Prev ${item.previous}` : ''}.`
+              : '';
             const tradingDirective = isHoliday
-              ? `THIN LIQUIDITY (${ccy}): Expect slower ranges & occasional wider spreads — reduce size or focus on active pairs.`
+              ? `BANK HOLIDAY (${ccy}): Thin institutional liquidity — expect slower ranges, false breakouts & wider off-hours spreads.`
+              : resolvedImpact === 'MEDIUM'
+              ? `MODERATE CATALYST (${ccy}): Check broker spread before release and avoid tight stops inside the spike minute.${forecastNote}`
               : `NEWS SHIELD (${ccy}): Blackout -15m to +15m around release.${forecastNote}`;
             return {
               id: `ff-${idx}-${ccy}-${Number.isFinite(ts) ? ts : nowMs}`,
               currency: ccy,
               name: title,
-              impact: (isExtreme ? 'EXTREME' : 'HIGH') as 'HIGH' | 'EXTREME',
+              impact: resolvedImpact,
               timestampMs: Number.isFinite(ts) ? ts : nowMs + 3600_000,
               tradingDirective,
               forecast: item.forecast ? String(item.forecast).trim() : undefined,
@@ -2105,9 +2139,51 @@ async function startServer() {
             if (seenKeys.has(dedupeKey)) return false;
             seenKeys.add(dedupeKey);
             return true;
-          })
+          });
+
+        // Merge multiple same-currency, same-day Bank Holidays (e.g. French/German/Italian EUR Bank Holidays)
+        // so holiday entries stay clear and never crowd out real economic releases.
+        const mergedHolidayMap = new Map<string, ParsedCalEvent & { labels: string[] }>();
+        const nonHolidayEvents: ParsedCalEvent[] = [];
+
+        for (const ev of rawParsed) {
+          if (ev.impact !== 'HOLIDAY') {
+            nonHolidayEvents.push(ev);
+            continue;
+          }
+          const dayKey = `${ev.currency}|${new Date(ev.timestampMs).toISOString().slice(0, 10)}`;
+          const shortRegion = ev.name.replace(/\s*bank holiday\s*/i, '').trim();
+          const existing = mergedHolidayMap.get(dayKey);
+          if (!existing) {
+            mergedHolidayMap.set(dayKey, {
+              ...ev,
+              labels: shortRegion ? [shortRegion] : [],
+            });
+          } else {
+            if (shortRegion && !existing.labels.includes(shortRegion)) {
+              existing.labels.push(shortRegion);
+            }
+            if (ev.timestampMs < existing.timestampMs) {
+              existing.timestampMs = ev.timestampMs;
+            }
+          }
+        }
+
+        const holidayEvents: ParsedCalEvent[] = Array.from(mergedHolidayMap.values()).map((h) => ({
+          id: h.id,
+          currency: h.currency,
+          name:
+            h.labels.length > 1
+              ? `${h.currency} Bank Holiday (${h.labels.slice(0, 4).join(', ')})`
+              : h.name,
+          impact: 'HOLIDAY',
+          timestampMs: h.timestampMs,
+          tradingDirective: h.tradingDirective,
+        }));
+
+        const parsed = [...nonHolidayEvents, ...holidayEvents]
           .sort((a, b) => a.timestampMs - b.timestampMs)
-          .slice(0, 16);
+          .slice(0, 24);
 
         if (parsed.length > 0) {
           const normalized = recomputeTiming(parsed);

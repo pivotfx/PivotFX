@@ -20,6 +20,7 @@ import {
   resolveMarketDirection,
 } from '../../utils/liveMarketEngine';
 import { CurrencyPair } from '../../types';
+import { VisualConceptAtlas } from '../masterclass/VisualConceptAtlas';
 
 interface StrategySetup {
   id: string;
@@ -644,6 +645,9 @@ export const StrategyVaultInteractiveTools: React.FC = () => {
           </span>
         </div>
       </div>
+
+      {/* Beginner-to-Pro Visual Concept & Strategy Field Guide (Top-Down, ORB, Sweep, BOS, CHoCH, FVG, OB, IFVG, OTE, CRT) */}
+      <VisualConceptAtlas mode="strategies" pillarId="/strategy-vault" />
 
       {/* Interactive 10-Trade & 30-Trade Expectancy & Breakeven Profit Calculator */}
       <ExpectancyProfitSimulatorCard />

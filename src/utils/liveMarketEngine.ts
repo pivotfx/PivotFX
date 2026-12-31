@@ -335,7 +335,7 @@ export interface HighImpactEconomicEvent {
   id: string;
   currency: string;
   name: string;
-  impact: 'HIGH' | 'EXTREME';
+  impact: 'HOLIDAY' | 'MEDIUM' | 'HIGH' | 'EXTREME';
   timeEAT: string;
   timestampMs?: number;
   minutesUntil: number;
@@ -8003,31 +8003,60 @@ export function computeDailyMacroSafetyReport(
     10
   );
 
-  // Automatic real-time detection of daily macro/micro market hazards
+  // Automatic real-time detection of daily macro/micro market hazards (live calendar + price action)
+  const nowCalMs = Date.now();
+  const liveHolidaysToday = cachedLiveCalendarEvents.filter((ev) => {
+    const isHol = ev.impact === 'HOLIDAY' || /holiday/i.test(ev.name);
+    if (!isHol || !ev.timestampMs) return false;
+    const diffHrs = (ev.timestampMs - nowCalMs) / 3_600_000;
+    return diffHrs >= -14 && diffHrs <= 18;
+  });
+  const liveHighImpactWindow = cachedLiveCalendarEvents.some((ev) => {
+    if (ev.impact === 'HOLIDAY' || ev.impact === 'MEDIUM' || /holiday/i.test(ev.name)) return false;
+    if (!ev.timestampMs) return false;
+    const diffMins = (ev.timestampMs - nowCalMs) / 60_000;
+    return diffMins >= -20 && diffMins <= 60;
+  });
+  const liveCentralBankToday = cachedLiveCalendarEvents.some((ev) => {
+    if (!ev.timestampMs) return false;
+    const diffHrs = (ev.timestampMs - nowCalMs) / 3_600_000;
+    if (diffHrs < -6 || diffHrs > 18) return false;
+    return /rate decision|fomc|ecb|boe|boj|rba|snb|boc|interest rate|federal funds|powell|lagarde/i.test(ev.name);
+  });
+
   const isUsMacroReleaseWindow = eatHour === 15 && eatMin >= 20 && eatMin <= 50;
   const isRolloverHours = eatHour >= 22 || eatHour <= 2;
   const isStrongDxyOrVolatilitySurge =
     Math.abs(dxyPressurePct) >= 0.35 || Math.abs(goldPct) >= 1.35 || Math.abs(btcPct) >= 4.2;
 
+  const holidayCurrencies = Array.from(new Set(liveHolidaysToday.map((ev) => ev.currency.toUpperCase())));
+
   const autoDetectedFactors: MacroFactorFlags = {
-    highImpactUsNews: isUsMacroReleaseWindow,
-    centralBankRateDay: Math.abs(eurPct) >= 0.75 || Math.abs(gbpPct) >= 0.75 || Math.abs(jpyPct) >= 0.75,
+    highImpactUsNews: isUsMacroReleaseWindow || liveHighImpactWindow,
+    centralBankRateDay:
+      liveCentralBankToday ||
+      Math.abs(eurPct) >= 0.75 ||
+      Math.abs(gbpPct) >= 0.75 ||
+      Math.abs(jpyPct) >= 0.75,
     geopoliticalSafeHavenSpike: goldPct >= 0.9 && jpyPct <= -0.15,
     bankHolidayThinLiquidity:
-      !isRolloverHours &&
-      Math.abs(eurPct) <= 0.05 &&
-      Math.abs(gbpPct) <= 0.05 &&
-      Math.abs(jpyPct) <= 0.05,
+      holidayCurrencies.length > 0 ||
+      (!isRolloverHours &&
+        Math.abs(eurPct) <= 0.05 &&
+        Math.abs(gbpPct) <= 0.05 &&
+        Math.abs(jpyPct) <= 0.05),
     wideSpreadAlert: isRolloverHours
   };
 
   const autoDetectedSummary: string[] = [
     `Live DXY Basket Pressure: ${dxyPressurePct >= 0 ? `+${dxyPressurePct}%` : `${dxyPressurePct}%`} (${dxyStatus})`,
     `Risk Sentiment Regime: ${riskRegime} (Gold ${goldPct >= 0 ? `+${goldPct}%` : `${goldPct}%`} · BTC ${btcPct >= 0 ? `+${btcPct}%` : `${btcPct}%`})`,
-    isUsMacroReleaseWindow
-      ? 'NY 15:30 EAT High-Impact Macro Release Window Active (Elevated Spread & Slippage Guard)'
+    holidayCurrencies.length > 0
+      ? `Bank Holiday Active (${holidayCurrencies.join(', ')}): Thin institutional volume & slower breakouts detected from live calendar`
+      : liveHighImpactWindow || isUsMacroReleaseWindow
+      ? 'High-Impact Macro Release Window Active (Elevated Spread & Slippage Guard)'
       : isRolloverHours
-      ? 'Nairobi Midnight Rollover Window Active (Wide Broker Spread Protection Engaged)'
+      ? 'Midnight Rollover Window Active (Wide Broker Spread Protection Engaged)'
       : 'Normal Interbank Order Book Depth Observed'
   ];
 
