@@ -15,6 +15,36 @@ import {
   subscribeTimezoneChange,
 } from '../../utils/timezonePreference';
 
+const NAIROBI_WEEKDAY_FMT = new Intl.DateTimeFormat('en-US', {
+  timeZone: 'Africa/Nairobi',
+  weekday: 'short',
+});
+const NAIROBI_HMS_FMT = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Africa/Nairobi',
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+  hour12: false,
+});
+const LONDON_HM_FMT = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Europe/London',
+  hour: '2-digit',
+  minute: '2-digit',
+  hour12: false,
+});
+const NY_HM_FMT = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'America/New_York',
+  hour: '2-digit',
+  minute: '2-digit',
+  hour12: false,
+});
+const TOKYO_HM_FMT = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Asia/Tokyo',
+  hour: '2-digit',
+  minute: '2-digit',
+  hour12: false,
+});
+
 interface SessionCardMeta {
   id: 'asian' | 'london' | 'lull' | 'ny_overlap' | 'rollover' | 'crypto_247';
   title: string;
@@ -287,10 +317,16 @@ export const EatSessionPlaybookMatrix: React.FC = React.memo(() => {
       if (!document.hidden) setNow(new Date());
     };
     document.addEventListener('visibilitychange', onVisibility);
+    let lastPush = 0;
     const unsub = globalLiveStream.subscribe((streamState) => {
-      setLiveMarkets(streamState.markets);
-      setSyncedAt(streamState.syncedAt);
-      setLiveFeedConnected(streamState.liveFeedConnected);
+      if (document.hidden) return;
+      const nowMs = Date.now();
+      if (nowMs - lastPush >= 3000) {
+        lastPush = nowMs;
+        setLiveMarkets(streamState.markets);
+        setSyncedAt(streamState.syncedAt);
+        setLiveFeedConnected(streamState.liveFeedConnected);
+      }
     });
     const unsubTz = subscribeTimezoneChange(() => setNow(new Date()));
     return () => {
@@ -301,28 +337,16 @@ export const EatSessionPlaybookMatrix: React.FC = React.memo(() => {
     };
   }, []);
 
-  const nairobiWeekdayShort = new Intl.DateTimeFormat('en-US', {
-    timeZone: 'Africa/Nairobi',
-    weekday: 'short',
-  }).format(now);
+  const nairobiWeekdayShort = NAIROBI_WEEKDAY_FMT.format(now);
   const weekdayMap: Record<string, number> = {
     Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6,
   };
   const weekdayIdx = weekdayMap[nairobiWeekdayShort] ?? 1;
 
-  const eatH =
-    (parseInt(
-      now.toLocaleTimeString('en-GB', { timeZone: 'Africa/Nairobi', hour: '2-digit', hour12: false }),
-      10
-    ) || 0) % 24;
-  const eatM = parseInt(
-    now.toLocaleTimeString('en-GB', { timeZone: 'Africa/Nairobi', minute: '2-digit', hour12: false }),
-    10
-  );
-  const eatS = parseInt(
-    now.toLocaleTimeString('en-GB', { timeZone: 'Africa/Nairobi', second: '2-digit', hour12: false }),
-    10
-  );
+  const hmsParts = NAIROBI_HMS_FMT.format(now).split(':');
+  const eatH = (parseInt(hmsParts[0] || '0', 10) || 0) % 24;
+  const eatM = parseInt(hmsParts[1] || '0', 10) || 0;
+  const eatS = parseInt(hmsParts[2] || '0', 10) || 0;
   const secOfDay = eatH * 3600 + eatM * 60 + eatS;
 
   const isWeekendClosed =
@@ -330,15 +354,9 @@ export const EatSessionPlaybookMatrix: React.FC = React.memo(() => {
     (weekdayIdx === 0 && secOfDay < 23 * 3600 + 55 * 60) ||
     (weekdayIdx === 5 && secOfDay >= 23 * 3600 + 55 * 60);
 
-  const londonTime = now.toLocaleTimeString('en-GB', {
-    timeZone: 'Europe/London', hour: '2-digit', minute: '2-digit', hour12: false,
-  });
-  const nyTime = now.toLocaleTimeString('en-GB', {
-    timeZone: 'America/New_York', hour: '2-digit', minute: '2-digit', hour12: false,
-  });
-  const tokyoTime = now.toLocaleTimeString('en-GB', {
-    timeZone: 'Asia/Tokyo', hour: '2-digit', minute: '2-digit', hour12: false,
-  });
+  const londonTime = LONDON_HM_FMT.format(now);
+  const nyTime = NY_HM_FMT.format(now);
+  const tokyoTime = TOKYO_HM_FMT.format(now);
 
   const pctMap: Partial<Record<CurrencyPair, number>> = {};
   liveMarkets.forEach((m) => {

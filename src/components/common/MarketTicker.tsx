@@ -43,9 +43,15 @@ export const MarketTicker: React.FC = () => {
   const [tzLabel, setTzLabel] = useState<string>(() => getActiveTimezone().label);
 
   useEffect(() => {
+    let lastPush = 0;
     const unsubscribe = globalLiveStream.subscribe((streamState) => {
-      setRates(toTickerItems(streamState.markets));
-      setLiveConnected(streamState.liveFeedConnected);
+      if (document.hidden) return;
+      const now = Date.now();
+      if (now - lastPush >= 2000) {
+        lastPush = now;
+        setRates(toTickerItems(streamState.markets));
+        setLiveConnected(streamState.liveFeedConnected);
+      }
     });
     const unsubTz = subscribeTimezoneChange(() => setTzLabel(getActiveTimezone().label));
     return () => {

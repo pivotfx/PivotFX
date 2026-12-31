@@ -109,6 +109,61 @@ const STRATEGY_PLAYBOOKS: StrategyPlaybook[] = [
     sampleNote: 'Reduces drawdown by preventing late breakout entries.',
   },
   {
+    id: 'ict_2022',
+    name: 'ICT 2022 Model (Sweep → MSS → FVG)',
+    matchTokens: ['ict 2022', 'mss'],
+    bestSession: 'London & NY Killzones',
+    trigger:
+      'Liquidity sweep into HTF level, violent Market Structure Shift (CHoCH/MSS), and calm retest into the resulting Fair Value Gap.',
+    stopRule: 'Beyond the sweep extreme or origin displacement candle.',
+    targetRule: 'Opposing session liquidity pool (min 1:2.0 to 1:3.0 R:R).',
+    sampleNote: 'High-precision 3-step reversal model when market shifts cleanly.',
+  },
+  {
+    id: 'pdh_pdl',
+    name: 'PDH / PDL Sweep & Reclaim',
+    matchTokens: ['pdh', 'pdl'],
+    bestSession: 'London & NY Opens',
+    trigger:
+      'Wick sweep past yesterday’s Daily High/Low followed by a body close reclaiming back inside the range.',
+    stopRule: 'Beyond the sweep wick plus broker spread buffer.',
+    targetRule: 'Prior-day 50% equilibrium midpoint (TP1) and opposite side (TP2).',
+    sampleNote: 'Targets deep institutional stop clusters above/below prior day.',
+  },
+  {
+    id: 'fakey_inside_bar',
+    name: 'Fakey Pattern (Inside Bar False-Break)',
+    matchTokens: ['fakey', 'inside bar'],
+    bestSession: 'H4 / Daily Swing Closes',
+    trigger:
+      'Mother Bar → strictly contained Inside Bar → false breakout candle that wicks outside and snaps back inside.',
+    stopRule: 'Past the fakeout rejection wick extreme.',
+    targetRule: 'Opposite Mother Bar boundary or next major swing level.',
+    sampleNote: 'Designed for calm swing traps without staring at M1/M5 noise.',
+  },
+  {
+    id: 'adr_london_close',
+    name: 'ADR Exhaustion / London Close Fade',
+    matchTokens: ['adr', 'london close'],
+    bestSession: 'London Close (18:00–21:00 EAT)',
+    trigger:
+      'Pair stretches ≥95–100% of its prior-day range into key structure with stretched RSI as European desks lock profits.',
+    stopRule: 'Outside the London Close rejection extreme.',
+    targetRule: '30–50% intraday retracement; skip on FOMC/NFP/CPI trend days.',
+    sampleNote: 'Strictly counter-trend mean reversion on calm non-news days.',
+  },
+  {
+    id: 'session_vwap',
+    name: 'Session VWAP Value Pullback',
+    matchTokens: ['vwap'],
+    bestSession: 'London & NY Active Trend',
+    trigger:
+      'Sloping session fair-value zone aligned with EMA 20/50 trend flow; enter on calm pullback rather than chasing.',
+    stopRule: 'Beyond the opposite side of the fair-value pocket + ATR buffer.',
+    targetRule: 'Prior session extreme or measured trend extension.',
+    sampleNote: 'Best on Gold, NAS100, US30, Crypto, and clean trending majors.',
+  },
+  {
     id: 'asian_sweep',
     name: 'Asian Session Liquidity Sweep',
     matchTokens: ['asian'],
@@ -156,6 +211,26 @@ export const StrategyAccuracyDesk: React.FC<StrategyAccuracyDeskProps> = React.m
     const activeBrokerLabel =
       BROKER_OPTIONS.find((b) => b.id === selectedBroker)?.label || 'FXPesa';
 
+    const auditSig = useMemo(
+      () =>
+        `${auditTf}|${selectedBroker}|` +
+        markets
+          .map((m) => {
+            const bars =
+              auditTf === 'M15'
+                ? m.candles && m.candles.length >= 45
+                  ? m.candles
+                  : m.h1Candles
+                : m.h1Candles && m.h1Candles.length >= 45
+                ? m.h1Candles
+                : m.candles;
+            const last = bars && bars.length > 0 ? bars[bars.length - 1] : null;
+            return `${m.pair}:${bars?.length ?? 0}:${last?.time ?? 0}:${last?.close ?? 0}:${m.recommendedStrategy ?? ''}`;
+          })
+          .join('|'),
+      [markets, auditTf, selectedBroker]
+    );
+
     const liveAudit = useMemo(() => {
       const perPair = markets
         .map((m) => {
@@ -183,6 +258,8 @@ export const StrategyAccuracyDesk: React.FC<StrategyAccuracyDeskProps> = React.m
           ): x is { market: MarketScanData; stats: ReturnType<typeof runLiveCandleBacktest> } =>
             x !== null
         );
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+      void auditSig;
 
       let totalTrades = 0;
       let totalTp1Wins = 0;
@@ -223,7 +300,8 @@ export const StrategyAccuracyDesk: React.FC<StrategyAccuracyDeskProps> = React.m
         pfLabel,
         instrumentsAudited: perPair.length,
       };
-    }, [markets, auditTf, selectedBroker]);
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [auditSig]);
 
     const sampleSetups = useMemo(() => {
       return [...liveAudit.perPair]

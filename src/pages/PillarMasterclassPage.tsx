@@ -109,8 +109,34 @@ export const PillarMasterclassPage: React.FC<PillarMasterclassPageProps> = ({
     } catch {
       // ignore storage errors
     }
+    let pendingCard = false;
+    try {
+      const cardId = window.sessionStorage.getItem('pivotfx_pending_visual_card');
+      if (cardId) pendingCard = true;
+    } catch {
+      // ignore
+    }
+    let pendingWorkstation = false;
+    try {
+      const rawWs = window.sessionStorage.getItem('pivotfx_pending_workstation_section');
+      if (rawWs) {
+        const parsed = JSON.parse(rawWs) as { pillarId?: string; sectionId?: string };
+        if (parsed?.pillarId === pillar.id && parsed?.sectionId) {
+          pendingWorkstation = true;
+          window.sessionStorage.removeItem('pivotfx_pending_workstation_section');
+        }
+      }
+    } catch {
+      // ignore
+    }
     setSelectedLessonId(pendingLesson);
-    setShowCurriculumChamber(pendingLesson ? true : pillar.id === '/fx-academy');
+    setShowCurriculumChamber(
+      pendingWorkstation
+        ? false
+        : pendingLesson || pendingCard
+        ? true
+        : pillar.id === '/fx-academy'
+    );
     setSearchQuery('');
     setCompletedState({
       pillarId: pillar.id,
@@ -131,8 +157,33 @@ export const PillarMasterclassPage: React.FC<PillarMasterclassPageProps> = ({
         setSelectedLessonId(detail.lessonId);
       }
     };
+    const onOpenCard = (e: Event) => {
+      const detail = (e as CustomEvent<{ pillarId?: string; cardId: string; openChamber?: boolean }>).detail;
+      if ((!detail?.pillarId || detail.pillarId === pillar.id) && detail?.openChamber !== false) {
+        setSelectedLessonId(null);
+        setShowCurriculumChamber(true);
+      }
+    };
+    const onOpenWorkstationSection = (e: Event) => {
+      const detail = (e as CustomEvent<{ pillarId?: string; sectionId?: string }>).detail;
+      if (detail?.pillarId === pillar.id) {
+        try {
+          window.sessionStorage.removeItem('pivotfx_pending_workstation_section');
+        } catch {
+          // ignore
+        }
+        setSelectedLessonId(null);
+        setShowCurriculumChamber(false);
+      }
+    };
     window.addEventListener('pivotfx:open-lesson', onOpenLesson);
-    return () => window.removeEventListener('pivotfx:open-lesson', onOpenLesson);
+    window.addEventListener('pivotfx:open-visual-card', onOpenCard);
+    window.addEventListener('pivotfx:open-workstation-section', onOpenWorkstationSection);
+    return () => {
+      window.removeEventListener('pivotfx:open-lesson', onOpenLesson);
+      window.removeEventListener('pivotfx:open-visual-card', onOpenCard);
+      window.removeEventListener('pivotfx:open-workstation-section', onOpenWorkstationSection);
+    };
   }, [pillar.id, pillar.lessons]);
 
   const toggleCompleteLesson = (lessonId: string) => {
@@ -177,15 +228,15 @@ export const PillarMasterclassPage: React.FC<PillarMasterclassPageProps> = ({
   return (
     <div className="space-y-8 pb-20">
       {/* 1. Header with Back to Landing & Progress Bar */}
-      <div className="rounded-3xl glass-panel-gold p-6 sm:p-8 border border-[#D4AF37]/35 space-y-6">
+      <div className="rounded-3xl glass-panel-gold p-6 sm:p-8 lg:p-9 space-y-6">
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-          <div className="flex items-center gap-3 flex-wrap">
+          <div className="flex items-center gap-2.5 flex-wrap">
             <button
               onClick={onBackToLanding}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-900/90 hover:bg-slate-800 text-slate-300 hover:text-white border border-slate-700 text-xs font-mono font-bold transition group"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white/[0.03] hover:bg-white/[0.07] text-slate-300 hover:text-white border border-white/10 text-xs font-mono font-medium transition group"
             >
-              <ArrowLeft className="w-4 h-4 group-hover:-translate-x-1 transition-transform text-[#D4AF37]" />
-              <span>Back to All {PILLARS_MASTERCLASS_DATA.length} Pillars</span>
+              <ArrowLeft className="w-3.5 h-3.5 group-hover:-translate-x-0.5 transition-transform text-[#D9B44A]" />
+              <span>All {PILLARS_MASTERCLASS_DATA.length} Pillars</span>
             </button>
 
             {selectedLesson && (
@@ -194,7 +245,7 @@ export const PillarMasterclassPage: React.FC<PillarMasterclassPageProps> = ({
                   setSelectedLessonId(null);
                   setShowCurriculumChamber(true);
                 }}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#D4AF37]/15 hover:bg-[#D4AF37]/25 text-[#D4AF37] border border-[#D4AF37]/40 text-xs font-mono font-bold transition"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#D9B44A]/10 hover:bg-[#D9B44A]/20 text-[#E6C766] border border-[#D9B44A]/30 text-xs font-mono font-medium transition"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
                 <span>Lessons 01–{pillar.lessons.length}</span>
@@ -204,7 +255,7 @@ export const PillarMasterclassPage: React.FC<PillarMasterclassPageProps> = ({
             {showCurriculumChamber && !selectedLesson && (
               <button
                 onClick={() => setShowCurriculumChamber(false)}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#D4AF37]/15 hover:bg-[#D4AF37]/25 text-[#D4AF37] border border-[#D4AF37]/40 text-xs font-mono font-bold transition"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#D9B44A]/10 hover:bg-[#D9B44A]/20 text-[#E6C766] border border-[#D9B44A]/30 text-xs font-mono font-medium transition"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
                 <span>Pillar {pillar.number} Workstation</span>
@@ -213,16 +264,16 @@ export const PillarMasterclassPage: React.FC<PillarMasterclassPageProps> = ({
           </div>
 
           {/* Mode Switcher: 100% Pillar Independent Workstation vs Dedicated Curriculum Chamber */}
-          <div className="flex items-center gap-1.5 p-1 rounded-xl bg-slate-950/90 border border-slate-800">
+          <div className="flex items-center gap-1 p-1 rounded-xl bg-[#06090F]/90 border border-white/[0.08]">
             <button
               type="button"
               onClick={() => {
                 setShowCurriculumChamber(false);
                 setSelectedLessonId(null);
               }}
-              className={`px-3 py-1.5 rounded-lg text-xs font-mono font-bold transition flex items-center gap-1.5 ${
+              className={`px-3.5 py-1.5 rounded-lg text-xs font-mono font-semibold transition flex items-center gap-1.5 whitespace-nowrap ${
                 !showCurriculumChamber && !selectedLesson
-                  ? 'bg-[#D4AF37] text-black shadow-md'
+                  ? 'bg-[#D9B44A] text-[#070A10]'
                   : 'text-slate-400 hover:text-white'
               }`}
             >
@@ -236,37 +287,37 @@ export const PillarMasterclassPage: React.FC<PillarMasterclassPageProps> = ({
                 setShowCurriculumChamber(true);
                 setSelectedLessonId(null);
               }}
-              className={`px-3 py-1.5 rounded-lg text-xs font-mono font-bold transition flex items-center gap-1.5 ${
+              className={`px-3.5 py-1.5 rounded-lg text-xs font-mono font-semibold transition flex items-center gap-1.5 whitespace-nowrap ${
                 showCurriculumChamber || selectedLesson
-                  ? 'bg-[#D4AF37] text-black shadow-md'
+                  ? 'bg-[#D9B44A] text-[#070A10]'
                   : 'text-slate-400 hover:text-white'
               }`}
             >
               <BookOpen className="w-3.5 h-3.5" />
-              <span>Curriculum Chamber ({completedLessons.length}/{pillar.lessons.length})</span>
+              <span>Lessons ({completedLessons.length}/{pillar.lessons.length})</span>
             </button>
           </div>
         </div>
 
         {/* Pillar Title & Unboxed Metadata */}
-        <div className="space-y-2">
+        <div className="space-y-2.5">
           <div className="flex items-center gap-2 text-xs font-mono text-slate-400 flex-wrap tabular-nums">
-            <span className="text-[#D4AF37] font-bold">Pillar {pillar.number}</span>
-            <span aria-hidden="true">·</span>
-            <span className="text-cyan-300 font-semibold">{pillar.category}</span>
-            <span aria-hidden="true">·</span>
+            <span className="text-[#E6C766] font-semibold">Pillar {pillar.number}</span>
+            <span aria-hidden="true" className="text-slate-700">·</span>
+            <span className="text-slate-300">{pillar.category}</span>
+            <span aria-hidden="true" className="text-slate-700">·</span>
             <span>{pillar.badge}</span>
-            <span aria-hidden="true">·</span>
-            <span className="text-white font-semibold">
+            <span aria-hidden="true" className="text-slate-700">·</span>
+            <span className="text-slate-200 font-medium">
               {selectedLesson
                 ? `Lesson ${selectedLesson.number} of ${pillar.lessons.length}`
                 : showCurriculumChamber
-                ? `Curriculum Chamber (${pillar.lessons.length} Lessons)`
-                : `${pillar.lessons.length} Lessons Inside Chamber`}
+                ? `${pillar.lessons.length} Lessons`
+                : `${pillar.lessons.length} Lessons Inside`}
             </span>
           </div>
 
-          <h1 className="text-2xl sm:text-4xl lg:text-5xl font-black text-white tracking-tight text-balance">
+          <h1 className="text-2xl sm:text-4xl lg:text-[42px] font-bold text-white tracking-[-0.025em] leading-[1.1] text-balance">
             {selectedLesson
               ? selectedLesson.title
               : showCurriculumChamber
@@ -274,7 +325,7 @@ export const PillarMasterclassPage: React.FC<PillarMasterclassPageProps> = ({
               : pillar.title}
           </h1>
 
-          <p className="text-sm sm:text-base text-slate-300 max-w-3xl leading-relaxed">
+          <p className="text-sm sm:text-[15px] text-slate-300/90 max-w-3xl leading-[1.65]">
             {selectedLesson
               ? selectedLesson.summary
               : showCurriculumChamber
@@ -284,10 +335,10 @@ export const PillarMasterclassPage: React.FC<PillarMasterclassPageProps> = ({
         </div>
 
         {/* Progress Bar */}
-        <div className="space-y-1.5 pt-2">
-          <div className="w-full h-2 rounded-full bg-slate-950 overflow-hidden border border-slate-800 tabular-nums">
+        <div className="space-y-1.5 pt-1">
+          <div className="w-full h-1.5 rounded-full bg-white/[0.06] overflow-hidden tabular-nums">
             <div
-              className="h-full bg-gradient-to-r from-[#D4AF37] via-amber-400 to-[#F3E5AB] rounded-full transition-all duration-300"
+              className="h-full bg-gradient-to-r from-[#B89122] via-[#D9B44A] to-[#F5E3A8] rounded-full transition-all duration-300"
               style={{ width: `${progressPercent}%` }}
             />
           </div>
@@ -301,7 +352,7 @@ export const PillarMasterclassPage: React.FC<PillarMasterclassPageProps> = ({
              CASE A: DEDICATED SINGLE-LESSON FOCUS VIEW
              ========================================================================= */
           <div className="space-y-6">
-            <div className="p-4 sm:p-5 rounded-2xl bg-slate-900/90 border border-slate-800 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+            <div className="print:hidden p-4 sm:p-5 rounded-2xl bg-slate-900/90 border border-slate-800 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
               <div className="flex items-center gap-2.5 flex-wrap">
                 <button
                   type="button"
@@ -418,7 +469,7 @@ export const PillarMasterclassPage: React.FC<PillarMasterclassPageProps> = ({
                 <LessonExpoundedMastery lesson={selectedLesson} pillar={pillar} />
 
                 {/* Bottom Prev / Return / Next Navigation Bar */}
-                <div className="pt-6 border-t border-slate-800/80 flex flex-col sm:flex-row items-center justify-between gap-4">
+                <div className="print:hidden pt-6 border-t border-slate-800/80 flex flex-col sm:flex-row items-center justify-between gap-4">
                   {prevLesson ? (
                     <button
                       onClick={() => {
@@ -485,11 +536,21 @@ export const PillarMasterclassPage: React.FC<PillarMasterclassPageProps> = ({
                 <Search className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-3" />
                 <input
                   type="text"
-                  placeholder="Filter lessons 01–10..."
+                  placeholder={`Filter lessons 01–${String(pillar.lessons.length).padStart(2, '0')}...`}
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  className="w-full pl-8 pr-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white placeholder-slate-500 font-mono outline-none focus:border-[#D4AF37]"
+                  className="w-full pl-8 pr-8 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white placeholder-slate-500 font-mono outline-none focus:border-[#D4AF37]"
                 />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    aria-label="Clear lesson filter"
+                    onClick={() => setSearchQuery('')}
+                    className="absolute right-2.5 top-2.5 text-slate-400 hover:text-white text-xs font-mono leading-none px-1 py-0.5"
+                  >
+                    ×
+                  </button>
+                )}
               </div>
             </div>
 
@@ -605,6 +666,20 @@ export const PillarMasterclassPage: React.FC<PillarMasterclassPageProps> = ({
                 );
               })}
             </div>
+            {filteredLessons.length === 0 && (
+              <div className="p-8 rounded-2xl bg-slate-900/60 border border-slate-800 text-center space-y-3">
+                <p className="text-sm text-slate-300 font-medium">
+                  No lessons matched <span className="text-[#E6C766] font-mono">&ldquo;{searchQuery}&rdquo;</span> in Pillar {pillar.number}.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  className="px-4 py-2 rounded-xl bg-[#D9B44A]/15 hover:bg-[#D9B44A]/25 text-[#E6C766] border border-[#D9B44A]/40 text-xs font-mono font-bold transition"
+                >
+                  Clear Filter
+                </button>
+              </div>
+            )}
           </div>
         ) : (
           /* =========================================================================

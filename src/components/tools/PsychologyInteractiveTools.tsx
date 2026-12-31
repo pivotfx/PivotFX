@@ -11,6 +11,7 @@ import {
   Flame,
   Award
 } from 'lucide-react';
+import { PsychologyScenarioDeck } from './PsychologyScenarioDeck';
 
 export const PsychologyInteractiveTools: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'quiz' | 'killswitch' | 'checklist'>('quiz');
@@ -119,6 +120,7 @@ export const PsychologyInteractiveTools: React.FC = () => {
   const maxPossibleScore = quizQuestions.length * 3;
 
   return (
+    <>
     <div className="space-y-6 rounded-3xl p-6 sm:p-8 glass-panel-gold border border-[#D4AF37]/30 my-8">
       {/* Header and Toggle */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-slate-800 pb-5">
@@ -346,5 +348,10 @@ export const PsychologyInteractiveTools: React.FC = () => {
         </div>
       )}
     </div>
+
+    <div className="mt-6">
+      <PsychologyScenarioDeck />
+    </div>
+    </>
   );
 };

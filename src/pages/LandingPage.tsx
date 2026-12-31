@@ -57,8 +57,7 @@ const LiveEatHeroBadge: React.FC<{ pctMap: Partial<Record<CurrencyPair, number>>
     const macroContext = getCurrentMacroContext(pctMap);
     return (
       <div className="flex items-center gap-x-2 gap-y-1 text-[11px] sm:text-xs font-mono text-slate-400 flex-wrap tabular-nums">
-        <span className="inline-block w-1.5 h-1.5 rounded-full bg-[#00C261]" />
-        <span className="text-slate-200 font-medium">PivotFx Academy</span>
+        <span className="text-[#E6C766] font-medium">PivotFx Academy</span>
         <span aria-hidden="true" className="text-slate-700">·</span>
         <span>
           {formatDateInUserTz(nowMs)} · {formatTimeInUserTz(nowMs, true)}
@@ -79,7 +78,15 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   const [activeTzLabel, setActiveTzLabel] = useState<string>(() => getActiveTimezone().label);
 
   useEffect(() => {
-    const unsub = globalLiveStream.subscribe((next) => setLiveMarkets(next.markets));
+    let lastPush = 0;
+    const unsub = globalLiveStream.subscribe((next) => {
+      if (document.hidden) return;
+      const now = Date.now();
+      if (now - lastPush >= 3000) {
+        lastPush = now;
+        setLiveMarkets(next.markets);
+      }
+    });
     const unsubTz = subscribeTimezoneChange(() => setActiveTzLabel(getActiveTimezone().label));
     return () => {
       unsub();
@@ -94,6 +101,18 @@ export const LandingPage: React.FC<LandingPageProps> = ({
     });
     return map;
   }, [liveMarkets]);
+
+  const h1StatsKey = useMemo(
+    () =>
+      liveMarkets
+        .map((m) => {
+          const bars = m.h1Candles && m.h1Candles.length >= 45 ? m.h1Candles : m.candles;
+          const last = bars && bars.length > 0 ? bars[bars.length - 1] : null;
+          return `${m.pair}:${bars?.length ?? 0}:${last?.time ?? 0}:${last?.close ?? 0}`;
+        })
+        .join('|'),
+    [liveMarkets]
+  );
 
   const liveH1StatsByPair = useMemo(() => {
     const map: Partial<Record<CurrencyPair, { sampleTrades: number; netExpectancyR: number; isCaution: boolean }>> = {};
@@ -114,7 +133,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       };
     });
     return map;
-  }, [liveMarkets]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [h1StatsKey]);
 
   const spotlightMarkets = useMemo(
     () =>
@@ -191,6 +211,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   const pillar05 = PILLARS_MASTERCLASS_DATA.find((p) => p.number === '05');
   const coreSet = new Set(['04', '02', '05']);
   const remainingPillars = PILLARS_MASTERCLASS_DATA.filter((p) => !coreSet.has(p.number));
+  const midRowPillars = remainingPillars.slice(0, 3);
+  const bottomRowPillars = remainingPillars.slice(3);
 
   const learningProgress = useMemo(() => {
     const readCount = (pillarId: string): number => {
@@ -225,28 +247,28 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       />
 
       {/* 1. ARCHITECTURAL HERO SECTION */}
-      <section className="rounded-2xl sm:rounded-3xl bg-[#0C1220] border border-slate-800/80 overflow-hidden">
+      <section className="rounded-3xl glass-panel-gold overflow-hidden">
         <div className="grid grid-cols-1 lg:grid-cols-12 items-stretch">
           {/* Left Narrative & Primary Workstation Entry */}
-          <div className="lg:col-span-7 p-6 sm:p-9 lg:p-12 flex flex-col justify-between space-y-6 sm:space-y-8">
-            <div className="space-y-4">
+          <div className="lg:col-span-7 p-6 sm:p-10 lg:p-12 flex flex-col justify-between space-y-7 sm:space-y-9">
+            <div className="space-y-5">
               <LiveEatHeroBadge pctMap={pctMap} />
 
-              <h1 className="text-3xl sm:text-5xl lg:text-6xl font-bold text-white tracking-tight leading-[1.06] text-balance">
+              <h1 className="text-[clamp(2.25rem,4.8vw,3.85rem)] font-bold text-white tracking-[-0.03em] leading-[1.04] text-balance">
                 Zero to <span className="text-gold-gradient">Funded Trader</span>
               </h1>
 
-              <p className="text-sm sm:text-base text-slate-400 max-w-xl leading-relaxed">
-                Ten institutional workstations engineered for disciplined execution. Live global session timing, day-by-day news calendar with Buy/Sell notes, multi-asset setups, and embedded TradingView charts.
+              <p className="text-sm sm:text-[15px] text-slate-300/90 max-w-xl leading-[1.65]">
+                Ten institutional workstations built for disciplined execution — live global session timing, daily macro news notes, 15-market structure radar, and interactive TradingView charts.
               </p>
             </div>
 
-            <div className="space-y-5 sm:space-y-6">
+            <div className="space-y-6">
               <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-3">
                 <button
                   type="button"
                   onClick={() => onSelectPillar('/fx-academy')}
-                  className="min-h-[46px] px-5 sm:px-6 py-3 rounded-xl btn-gold text-black font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2 transition active:scale-95 whitespace-nowrap shrink-0"
+                  className="min-h-[46px] px-6 py-3 rounded-xl btn-gold text-xs tracking-wide flex items-center justify-center gap-2 whitespace-nowrap shrink-0"
                 >
                   <GraduationCap className="w-4 h-4" />
                   <span>
@@ -259,76 +281,68 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 <button
                   type="button"
                   onClick={handleOpenMarketRadar}
-                  className="min-h-[46px] px-5 py-3 rounded-xl bg-slate-900/90 hover:bg-slate-800 text-slate-100 font-semibold text-xs border border-[#D4AF37]/35 hover:border-[#D4AF37]/70 transition flex items-center justify-center gap-2 whitespace-nowrap shrink-0"
+                  className="min-h-[46px] px-5 py-3 rounded-xl bg-white/[0.03] hover:bg-white/[0.07] text-slate-100 font-semibold text-xs border border-white/15 hover:border-[#D9B44A]/55 transition flex items-center justify-center gap-2 whitespace-nowrap shrink-0"
                 >
                   <span>Open AI Market Radar</span>
-                  <ArrowRight className="w-4 h-4 text-[#D4AF37]" />
+                  <ArrowRight className="w-4 h-4 text-[#D9B44A]" />
                 </button>
 
                 <button
                   type="button"
                   onClick={handleOpenCameraScanner}
-                  className="min-h-[46px] px-4 py-3 rounded-xl bg-slate-900/60 hover:bg-slate-800 text-slate-300 hover:text-white font-medium text-xs border border-slate-800 hover:border-slate-600 transition flex items-center justify-center gap-2 whitespace-nowrap shrink-0"
+                  className="min-h-[46px] px-3.5 py-3 rounded-xl text-slate-400 hover:text-white font-medium text-xs transition flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
                 >
-                  <Camera className="w-4 h-4 text-[#D4AF37]" />
-                  <span>Camera Scanner</span>
+                  <Camera className="w-3.5 h-3.5 text-[#D9B44A]" />
+                  <span>Scan Screenshot</span>
                 </button>
               </div>
 
               {/* Clean Architectural Metrics Row */}
-              <div className="grid grid-cols-3 gap-2.5 sm:gap-4 pt-4 sm:pt-5 border-t border-slate-800/80 text-[11px] sm:text-xs font-mono tabular-nums">
+              <div className="grid grid-cols-3 gap-4 pt-5 border-t border-white/[0.07] text-xs font-mono tabular-nums">
                 <div>
-                  <span className="text-slate-400 block">Architecture</span>
-                  <strong className="text-xs sm:text-base text-white font-black">10 Workstations</strong>
+                  <span className="text-slate-500 text-[11px] block mb-0.5">Workstations</span>
+                  <strong className="text-sm sm:text-base text-white font-semibold">10 Pillars</strong>
                 </div>
                 <div>
-                  <span className="text-slate-400 block">Market Scope</span>
-                  <strong className="text-xs sm:text-base text-[#D4AF37] font-black">15 Live Assets</strong>
+                  <span className="text-slate-500 text-[11px] block mb-0.5">Live Coverage</span>
+                  <strong className="text-sm sm:text-base text-[#E6C766] font-semibold">15 Markets</strong>
                 </div>
                 <div>
-                  <span className="text-slate-400 block">Risk Standard</span>
-                  <strong className="text-xs sm:text-base text-[#00C261] font-black">4% Daily Guard</strong>
+                  <span className="text-slate-500 text-[11px] block mb-0.5">Daily Risk Cap</span>
+                  <strong className="text-sm sm:text-base text-[#00C261] font-semibold">4% Guard</strong>
                 </div>
               </div>
             </div>
           </div>
 
           {/* Right Visual Panel */}
-          <div className="lg:col-span-5 relative min-h-[220px] sm:min-h-[260px] lg:min-h-full bg-[#070A11] border-t lg:border-t-0 lg:border-l border-slate-800/80 overflow-hidden flex items-center justify-center">
-            <div className="absolute top-3.5 left-3.5 max-w-[calc(100%-1.75rem)] z-20 flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#070A11]/85 backdrop-blur-md border border-slate-700/70">
-              <ShieldCheck className="w-3.5 h-3.5 text-[#00C261] shrink-0" />
-              <div className="flex flex-col min-w-0">
-                <span className="font-mono text-[10px] font-semibold tracking-wider text-slate-100 uppercase leading-none truncate">
-                  PIVOT FX PROP DESK
-                </span>
-                <span className="font-mono text-[9px] text-slate-400 leading-tight mt-0.5 truncate uppercase">
-                  {activeTzLabel}
-                </span>
-              </div>
-            </div>
-
+          <div className="lg:col-span-5 relative min-h-[240px] sm:min-h-[280px] lg:min-h-full bg-[#06090F] border-t lg:border-t-0 lg:border-l border-white/[0.06] overflow-hidden flex items-center justify-center">
             {!heroImgFailed ? (
               <img
                 src={heroDeskImg}
                 alt="Institutional multi-asset quantitative trading floor"
                 referrerPolicy="no-referrer"
                 onError={() => setHeroImgFailed(true)}
-                className="w-full h-full lg:h-full object-cover object-center brightness-110 contrast-105 opacity-95 transition duration-500"
+                className="w-full h-full lg:h-full object-cover object-center brightness-105 contrast-105 opacity-90 transition duration-500"
               />
             ) : (
               <div className="w-full h-full flex flex-col items-center justify-center p-8 text-center bg-gradient-to-br from-slate-900 to-slate-950">
-                <CandlestickChart className="w-10 h-10 text-[#D4AF37] mb-2" />
-                <span className="text-sm font-bold text-white">PivotFx Execution Desk</span>
+                <CandlestickChart className="w-10 h-10 text-[#D9B44A] mb-2" />
+                <span className="text-sm font-semibold text-white">PivotFx Execution Desk</span>
                 <span className="text-xs text-slate-400 font-mono">Institutional Prop Curriculum &amp; Tools</span>
               </div>
             )}
-            <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/30 to-black/15 pointer-events-none" />
-            <div className="absolute bottom-4 left-4 right-4 z-20 flex items-center justify-between gap-2 text-xs font-mono text-slate-200 tabular-nums flex-wrap">
+            <div className="absolute inset-0 bg-gradient-to-t from-[#06090F]/95 via-[#06090F]/30 to-[#06090F]/25 pointer-events-none" />
+            <div className="absolute top-5 left-5 right-5 z-20 flex items-center justify-between gap-2 text-[11px] font-mono text-slate-200/90">
+              <span className="font-semibold tracking-wide text-white">PivotFx Prop Desk</span>
+              <span className="text-slate-300/80 truncate">{activeTzLabel}</span>
+            </div>
+            <div className="absolute bottom-5 left-5 right-5 z-20 flex items-center justify-between gap-2 text-[11px] font-mono text-slate-300 tabular-nums flex-wrap">
               <span className="inline-flex items-center gap-1.5">
                 <Shield className="w-3.5 h-3.5 text-[#00C261]" />
-                <span>Capital Shield · Strict Micro-Lot Risk Discipline</span>
+                <span>Strict Micro-Lot Risk Shield</span>
               </span>
-              <span className="text-[#D4AF37] font-bold">CMA KE Standard</span>
+              <span className="text-[#E6C766] font-medium">CMA KE Standard</span>
             </div>
           </div>
         </div>
@@ -370,26 +384,26 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             key={item.step}
             type="button"
             onClick={() => onSelectPillar(item.route)}
-            className="group p-3.5 sm:p-4 rounded-2xl bg-[#0C1220] border border-slate-800/80 hover:border-[#D4AF37]/45 text-left transition-colors flex flex-col justify-between gap-2"
+            className="group p-4 sm:p-5 rounded-2xl surface-interactive text-left flex flex-col justify-between gap-3"
           >
             <div className="flex items-center justify-between gap-2 text-[11px] font-mono tabular-nums">
-              <span className="text-[#D4AF37] font-semibold">{item.step}</span>
+              <span className="text-[#E6C766] font-medium">{item.step}</span>
               <span
                 className={
                   item.status === 'Live'
-                    ? 'text-[#00C261] font-semibold'
-                    : 'text-slate-400 group-hover:text-slate-200'
+                    ? 'text-[#00C261] font-medium'
+                    : 'text-slate-500 group-hover:text-slate-300'
                 }
               >
                 {item.status}
               </span>
             </div>
             <div>
-              <div className="text-sm font-semibold text-white group-hover:text-[#F3D36B] transition-colors flex items-center justify-between gap-1">
+              <div className="text-sm font-semibold text-white group-hover:text-[#F5E3A8] transition-colors flex items-center justify-between gap-1">
                 <span>{item.title}</span>
-                <ArrowRight className="w-3.5 h-3.5 text-slate-600 group-hover:text-[#D4AF37] shrink-0 transition-colors" />
+                <ArrowRight className="w-3.5 h-3.5 text-slate-600 group-hover:text-[#D9B44A] group-hover:translate-x-0.5 shrink-0 transition" />
               </div>
-              <p className="text-[11px] text-slate-400 leading-snug mt-0.5">{item.subtitle}</p>
+              <p className="text-xs text-slate-400 leading-snug mt-1">{item.subtitle}</p>
             </div>
           </button>
         ))}
@@ -440,7 +454,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   key={m.pair}
                   type="button"
                   onClick={() => handleInspectPair(m.pair)}
-                  className="group p-4 sm:p-5 rounded-2xl bg-[#0C1220] border border-slate-800/80 hover:border-[#D4AF37]/50 transition-colors text-left flex flex-col justify-between space-y-3 font-mono tabular-nums"
+                  className="group p-5 rounded-2xl surface-interactive text-left flex flex-col justify-between space-y-3.5 font-mono tabular-nums"
                 >
                   <div className="space-y-1.5">
                     <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 text-xs">
@@ -507,38 +521,37 @@ export const LandingPage: React.FC<LandingPageProps> = ({
         </div>
 
         {/* Tier A: Marquee Execution, Charting & Risk Workstations */}
-        <div className="space-y-6">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
             {pillar04 && (
               <button
                 type="button"
                 onClick={() => onSelectPillar(pillar04.id)}
-                className="lg:col-span-6 group p-6 sm:p-7 rounded-2xl bg-[#0D1424] border border-[#D4AF37]/35 hover:border-[#D4AF37]/70 transition-colors flex flex-col justify-between text-left space-y-5"
+                className="lg:col-span-6 group p-6 sm:p-7 rounded-2xl glass-panel-gold hover:border-[#D9B44A]/55 transition flex flex-col justify-between text-left space-y-5"
               >
-                <div className="space-y-3">
+                <div className="space-y-3.5">
                   <div className="flex items-center justify-between gap-2 text-xs font-mono text-slate-400">
-                    <div className="flex items-center gap-2">
-                      <span className="text-[#D4AF37] font-black">Pillar {pillar04.number}</span>
-                      <span aria-hidden="true">·</span>
-                      <span className="text-[#00C261] font-bold">15-Market Execution Radar</span>
-                      <span aria-hidden="true">·</span>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="text-[#E6C766] font-semibold">04.</span>
+                      <span className="text-[#00C261] font-medium">15-Market Radar</span>
+                      <span aria-hidden="true" className="text-slate-700">·</span>
                       <span>{pillar04.lessons.length} Lessons</span>
                     </div>
-                    <div className="p-2 rounded-xl bg-slate-900 border border-slate-800 group-hover:border-[#D4AF37]/50 transition">
+                    <span className="shrink-0 opacity-90 group-hover:scale-105 transition-transform">
                       {getPillarIcon(pillar04.number)}
-                    </div>
+                    </span>
                   </div>
 
-                  <h3 className="text-xl sm:text-2xl font-black text-white group-hover:text-[#D4AF37] transition-colors">
+                  <h3 className="text-xl sm:text-2xl font-bold text-white group-hover:text-[#F5E3A8] transition-colors tracking-tight">
                     {pillar04.title}
                   </h3>
-                  <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+                  <p className="text-xs sm:text-sm text-slate-300/90 leading-relaxed">
                     {pillar04.oneLineHook} Inspect live 15-market rankings, 8-currency strength divergence, BOS/CHoCH audits, camera chart OCR, price alerts, and active broker orders inside.
                   </p>
                 </div>
 
-                <div className="pt-4 border-t border-slate-800/80 flex items-center justify-between text-xs font-mono font-black text-[#D4AF37] group-hover:text-white">
-                  <span>Open Live Market Radar &amp; Tools</span>
+                <div className="pt-4 border-t border-white/[0.07] flex items-center justify-between text-xs font-mono font-semibold text-[#E6C766] group-hover:text-white transition-colors">
+                  <span>Open Live Market Radar</span>
                   <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
                 </div>
               </button>
@@ -551,16 +564,16 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                     key={pillar.id}
                     type="button"
                     onClick={() => onSelectPillar(pillar.id)}
-                    className="lg:col-span-3 group p-5 sm:p-6 rounded-2xl bg-[#0C1220] border border-slate-800/80 hover:border-[#D4AF37]/50 transition-colors flex flex-col justify-between text-left space-y-4"
+                    className="lg:col-span-3 group p-5 sm:p-6 rounded-2xl surface-interactive flex flex-col justify-between text-left space-y-4"
                   >
                     <div className="space-y-3">
                       <div className="flex items-center justify-between gap-2 text-xs font-mono text-slate-400">
-                        <span>Pillar {pillar.number} · {pillar.lessons.length} Lessons</span>
-                        <div className="p-2 rounded-xl bg-slate-900 border border-slate-800 group-hover:border-[#D4AF37]/40 transition">
+                        <span>{pillar.number}. · {pillar.lessons.length} Lessons</span>
+                        <span className="shrink-0 opacity-85 group-hover:scale-105 transition-transform">
                           {getPillarIcon(pillar.number)}
-                        </div>
+                        </span>
                       </div>
-                      <h3 className="text-lg font-black text-white group-hover:text-[#D4AF37] transition-colors leading-snug">
+                      <h3 className="text-[17px] font-semibold text-white group-hover:text-[#F5E3A8] transition-colors leading-snug tracking-tight">
                         {pillar.title}
                       </h3>
                       <p className="text-xs text-slate-400 leading-relaxed line-clamp-3">
@@ -568,8 +581,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                       </p>
                     </div>
 
-                    <div className="pt-3 border-t border-slate-800/80 flex items-center justify-between text-xs font-mono font-bold text-[#D4AF37] group-hover:text-white">
-                      <span>Enter Workstation</span>
+                    <div className="pt-3 border-t border-white/[0.06] flex items-center justify-between text-xs font-mono font-medium text-[#E6C766] group-hover:text-white transition-colors">
+                      <span>Enter</span>
                       <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
                     </div>
                   </button>
@@ -577,29 +590,29 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             )}
           </div>
 
-          {/* Tier B: 6 Structured Academy & Analytics Pillars */}
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-            {remainingPillars.map((pillar) => (
+          {/* Tier B: 3 Balanced Academy Pillars */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            {midRowPillars.map((pillar) => (
               <button
                 key={pillar.id}
                 type="button"
                 onClick={() => onSelectPillar(pillar.id)}
-                className="group p-5 sm:p-6 rounded-2xl bg-[#0C1220] border border-slate-800/80 hover:border-[#D4AF37]/50 transition-colors flex flex-col justify-between text-left space-y-4"
+                className="group p-5 sm:p-6 rounded-2xl surface-interactive flex flex-col justify-between text-left space-y-4"
               >
                 <div className="space-y-2.5">
                   <div className="flex items-center justify-between w-full text-xs font-mono text-slate-400">
                     <div className="flex items-center gap-2 min-w-0">
-                      <span className="text-[#D4AF37] font-black">{pillar.number}.</span>
+                      <span className="text-[#E6C766] font-semibold">{pillar.number}.</span>
                       <span className="truncate">{pillar.category}</span>
-                      <span aria-hidden="true">·</span>
+                      <span aria-hidden="true" className="text-slate-700">·</span>
                       <span className="shrink-0">{pillar.lessons.length} Lessons</span>
                     </div>
-                    <div className="p-2 rounded-xl bg-slate-900/80 border border-slate-800/80 group-hover:border-[#D4AF37]/40 transition-colors shrink-0">
+                    <span className="shrink-0 opacity-85 group-hover:scale-105 transition-transform">
                       {getPillarIcon(pillar.number)}
-                    </div>
+                    </span>
                   </div>
 
-                  <h3 className="text-lg font-black text-white group-hover:text-[#D4AF37] transition-colors leading-snug">
+                  <h3 className="text-[17px] font-semibold text-white group-hover:text-[#F5E3A8] transition-colors leading-snug tracking-tight">
                     {pillar.title}
                   </h3>
                   <p className="text-xs text-slate-400 leading-relaxed line-clamp-2">
@@ -607,9 +620,42 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   </p>
                 </div>
 
-                <div className="pt-3 border-t border-slate-800/80 w-full flex items-center justify-between text-xs font-mono font-bold text-[#D4AF37] group-hover:text-white transition-colors">
+                <div className="pt-3 border-t border-white/[0.06] w-full flex items-center justify-between text-xs font-mono font-medium text-[#E6C766] group-hover:text-white transition-colors">
                   <span>Enter Workstation</span>
                   <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
+                </div>
+              </button>
+            ))}
+          </div>
+
+          {/* Tier C: 4 Balanced Live, Growth & Macro Pillars (Zero Orphan Cards) */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            {bottomRowPillars.map((pillar) => (
+              <button
+                key={pillar.id}
+                type="button"
+                onClick={() => onSelectPillar(pillar.id)}
+                className="group p-5 rounded-2xl surface-interactive flex flex-col justify-between text-left space-y-4"
+              >
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between w-full text-xs font-mono text-slate-400">
+                    <span>{pillar.number}. · {pillar.lessons.length} Lessons</span>
+                    <span className="shrink-0 opacity-85 group-hover:scale-105 transition-transform">
+                      {getPillarIcon(pillar.number)}
+                    </span>
+                  </div>
+
+                  <h3 className="text-base font-semibold text-white group-hover:text-[#F5E3A8] transition-colors leading-snug tracking-tight">
+                    {pillar.title}
+                  </h3>
+                  <p className="text-xs text-slate-400 leading-relaxed line-clamp-2">
+                    {pillar.oneLineHook}
+                  </p>
+                </div>
+
+                <div className="pt-3 border-t border-white/[0.06] w-full flex items-center justify-between text-xs font-mono font-medium text-[#E6C766] group-hover:text-white transition-colors">
+                  <span>Enter</span>
+                  <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />
                 </div>
               </button>
             ))}

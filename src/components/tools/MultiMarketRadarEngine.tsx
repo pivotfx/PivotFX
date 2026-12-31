@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { getSharedAudioContext } from '../../utils/audioContext';
 import {
   CurrencyPair,
   Timeframe,
@@ -201,7 +202,7 @@ export const MultiMarketRadarEngine: React.FC<MultiMarketRadarEngineProps> = ({
   useEffect(() => {
     const id = window.setInterval(() => {
       if (!document.hidden) setEatClockTick((t) => (t + 1) % 86400);
-    }, 1000);
+    }, 15000);
     return () => window.clearInterval(id);
   }, []);
 
@@ -224,7 +225,64 @@ export const MultiMarketRadarEngine: React.FC<MultiMarketRadarEngineProps> = ({
 
   // Subscribe to global real-time stream & Super AI Auto notes + Position Risk store
   useEffect(() => {
+    let lastMarketsPush = 0;
+    const init = globalLiveStream.getState();
+    let prevSig = {
+      selectedPair: init.selectedPair,
+      lockedPairs: init.lockedPairs,
+      customTimeframes: init.customTimeframes,
+      superAiAutoEnabled: init.superAiAutoEnabled,
+      superAiNotes: init.superAiNotes,
+      deepAudits: init.deepAudits,
+      isDeepVerifyingPair: init.isDeepVerifyingPair,
+      dailyMacroDirective: init.dailyMacroDirective,
+      activeOrders: init.activeOrders,
+      eaAutoPilot: init.eaAutoPilot,
+      eaLedger: init.eaLedger,
+      eaLedgerStats: init.eaLedgerStats,
+      pendingLimits: init.pendingLimits,
+      soundAlertsEnabled: init.soundAlertsEnabled,
+      eaCircuitBreaker: init.eaCircuitBreaker,
+    };
     const unsubscribe = globalLiveStream.subscribe((streamState) => {
+      if (document.hidden) return;
+      const urgentChange =
+        streamState.selectedPair !== prevSig.selectedPair ||
+        streamState.lockedPairs !== prevSig.lockedPairs ||
+        streamState.customTimeframes !== prevSig.customTimeframes ||
+        streamState.superAiAutoEnabled !== prevSig.superAiAutoEnabled ||
+        streamState.superAiNotes !== prevSig.superAiNotes ||
+        streamState.deepAudits !== prevSig.deepAudits ||
+        streamState.isDeepVerifyingPair !== prevSig.isDeepVerifyingPair ||
+        streamState.dailyMacroDirective !== prevSig.dailyMacroDirective ||
+        streamState.activeOrders !== prevSig.activeOrders ||
+        streamState.eaAutoPilot !== prevSig.eaAutoPilot ||
+        streamState.eaLedger !== prevSig.eaLedger ||
+        streamState.eaLedgerStats !== prevSig.eaLedgerStats ||
+        streamState.pendingLimits !== prevSig.pendingLimits ||
+        streamState.soundAlertsEnabled !== prevSig.soundAlertsEnabled ||
+        streamState.eaCircuitBreaker !== prevSig.eaCircuitBreaker;
+
+      const now = Date.now();
+      if (!urgentChange && now - lastMarketsPush < 2000) return;
+      lastMarketsPush = now;
+      prevSig = {
+        selectedPair: streamState.selectedPair,
+        lockedPairs: streamState.lockedPairs,
+        customTimeframes: streamState.customTimeframes,
+        superAiAutoEnabled: streamState.superAiAutoEnabled,
+        superAiNotes: streamState.superAiNotes,
+        deepAudits: streamState.deepAudits,
+        isDeepVerifyingPair: streamState.isDeepVerifyingPair,
+        dailyMacroDirective: streamState.dailyMacroDirective,
+        activeOrders: streamState.activeOrders,
+        eaAutoPilot: streamState.eaAutoPilot,
+        eaLedger: streamState.eaLedger,
+        eaLedgerStats: streamState.eaLedgerStats,
+        pendingLimits: streamState.pendingLimits,
+        soundAlertsEnabled: streamState.soundAlertsEnabled,
+        eaCircuitBreaker: streamState.eaCircuitBreaker,
+      };
       setMarkets(streamState.markets);
       setLastScannedTime(streamState.syncedAt);
       setFeedConnected(streamState.liveFeedConnected);
@@ -307,7 +365,8 @@ export const MultiMarketRadarEngine: React.FC<MultiMarketRadarEngineProps> = ({
 
   const playRadarBeep = (freq = 1050) => {
     try {
-      const audioCtx = new (window.AudioContext || (window as any).webkitAudioContext)();
+      const audioCtx = getSharedAudioContext();
+      if (!audioCtx) return;
       const osc = audioCtx.createOscillator();
       const gain = audioCtx.createGain();
       osc.type = 'triangle';

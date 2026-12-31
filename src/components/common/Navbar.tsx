@@ -9,6 +9,7 @@ import {
   computeLiveOrderMetrics
 } from '../../utils/liveMarketEngine';
 import { audioAlertEngine } from '../../utils/audioAlerts';
+import { getSharedAudioContext } from '../../utils/audioContext';
 import {
   TIMEZONE_OPTIONS,
   getActiveTimezone,
@@ -36,7 +37,8 @@ import {
   Volume2,
   VolumeX,
   Search,
-  Newspaper
+  Newspaper,
+  Printer
 } from 'lucide-react';
 
 interface NavbarProps {
@@ -45,6 +47,7 @@ interface NavbarProps {
   killSwitchUntil: number | null;
   onOpenLogoModal: () => void;
   onOpenQuickJump?: () => void;
+  onOpenCheatSheet?: () => void;
 }
 
 export const Navbar: React.FC<NavbarProps> = ({
@@ -53,9 +56,11 @@ export const Navbar: React.FC<NavbarProps> = ({
   killSwitchUntil,
   onOpenLogoModal,
   onOpenQuickJump,
+  onOpenCheatSheet,
 }) => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
+  const notifContainerRef = useRef<HTMLDivElement | null>(null);
   const [soundEnabled, setSoundEnabled] = useState<boolean>(
     () => globalLiveStream.getState().soundAlertsEnabled
   );
@@ -63,6 +68,24 @@ export const Navbar: React.FC<NavbarProps> = ({
   useEffect(() => {
     soundEnabledRef.current = soundEnabled;
   }, [soundEnabled]);
+
+  useEffect(() => {
+    if (!notifOpen) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (notifContainerRef.current && !notifContainerRef.current.contains(e.target as Node)) {
+        setNotifOpen(false);
+      }
+    };
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setNotifOpen(false);
+    };
+    document.addEventListener('mousedown', handleOutside);
+    window.addEventListener('keydown', handleKey);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      window.removeEventListener('keydown', handleKey);
+    };
+  }, [notifOpen]);
 
   const [eatTime, setEatTime] = useState<string>('');
   const [eatDay, setEatDay] = useState<string>('');
@@ -81,18 +104,35 @@ export const Navbar: React.FC<NavbarProps> = ({
   const [markets, setMarkets] = useState<MarketScanData[]>(() => globalLiveStream.getState().markets);
 
   useEffect(() => {
+    let lastMarketsPush = 0;
     const unsubscribe = globalLiveStream.subscribe((streamState) => {
-      setActiveOrders(streamState.activeOrders);
-      setNotifications(streamState.notifications);
-      setMarkets(streamState.markets);
-      setSoundEnabled(streamState.soundAlertsEnabled);
+      if (document.hidden) return;
+      const hasOpenOrders = Object.values(streamState.activeOrders).some(Boolean);
+      setActiveOrders((prev) => {
+        const prevKeys = Object.keys(prev).filter((k) => prev[k as CurrencyPair]);
+        const nextKeys = Object.keys(streamState.activeOrders).filter((k) => streamState.activeOrders[k as CurrencyPair]);
+        if (prevKeys.length === nextKeys.length && prevKeys.every((k) => prev[k as CurrencyPair] === streamState.activeOrders[k as CurrencyPair])) {
+          return prev;
+        }
+        return streamState.activeOrders;
+      });
+      setNotifications((prev) => (prev === streamState.notifications ? prev : streamState.notifications));
+      setSoundEnabled((prev) => (prev === streamState.soundAlertsEnabled ? prev : streamState.soundAlertsEnabled));
+      if (hasOpenOrders) {
+        const now = Date.now();
+        if (now - lastMarketsPush >= 2500) {
+          lastMarketsPush = now;
+          setMarkets(streamState.markets);
+        }
+      }
     });
 
     const handleNewNotif = (e: any) => {
       if (!soundEnabledRef.current) return;
       try {
         const notifType = e?.detail?.type;
-        const audioCtx = new (window.AudioContext || (window as any).webkitAudioContext)();
+        const audioCtx = getSharedAudioContext();
+        if (!audioCtx) return;
         if (notifType === 'SL_WARNING') {
           // Urgent two-tone warning alarm for structural reversal & invalidation risk
           const osc = audioCtx.createOscillator();
@@ -142,38 +182,49 @@ export const Navbar: React.FC<NavbarProps> = ({
   }, []);
 
   useEffect(() => {
+    let cachedTz = '';
+    let timeFmt: Intl.DateTimeFormat | null = null;
+    let dayFmt: Intl.DateTimeFormat | null = null;
+    const eatWeekdayFmt = new Intl.DateTimeFormat('en-US', {
+      timeZone: 'Africa/Nairobi',
+      weekday: 'short',
+    });
+    const eatHmFmt = new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Africa/Nairobi',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    });
+
     const updateTime = () => {
       const now = new Date();
       const activeTz = getActiveTimezone();
-      setTzShortLabel(activeTz.shortLabel);
-      const timeStr = now.toLocaleTimeString('en-GB', {
-        timeZone: activeTz.timeZone,
-        hour: '2-digit',
-        minute: '2-digit',
-        second: '2-digit',
-        hour12: false,
-      });
-      const dayStr = new Intl.DateTimeFormat('en-GB', {
-        timeZone: activeTz.timeZone,
-        weekday: 'short',
-        day: '2-digit',
-        month: 'short',
-      }).format(now);
-      const weekday = new Intl.DateTimeFormat('en-US', {
-        timeZone: 'Africa/Nairobi',
-        weekday: 'short',
-      }).format(now);
+      if (cachedTz !== activeTz.timeZone || !timeFmt || !dayFmt) {
+        cachedTz = activeTz.timeZone;
+        timeFmt = new Intl.DateTimeFormat('en-GB', {
+          timeZone: activeTz.timeZone,
+          hour: '2-digit',
+          minute: '2-digit',
+          second: '2-digit',
+          hour12: false,
+        });
+        dayFmt = new Intl.DateTimeFormat('en-GB', {
+          timeZone: activeTz.timeZone,
+          weekday: 'short',
+          day: '2-digit',
+          month: 'short',
+        });
+        setTzShortLabel(activeTz.shortLabel);
+      }
+      const timeStr = timeFmt.format(now);
+      const dayStr = dayFmt.format(now);
+      const weekday = eatWeekdayFmt.format(now);
       setEatTime(timeStr);
-      setEatDay(dayStr);
+      setEatDay((prev) => (prev === dayStr ? prev : dayStr));
 
-      const eatHour = parseInt(
-        now.toLocaleTimeString('en-GB', { timeZone: 'Africa/Nairobi', hour: '2-digit', hour12: false }),
-        10
-      );
-      const eatMin = parseInt(
-        now.toLocaleTimeString('en-GB', { timeZone: 'Africa/Nairobi', minute: '2-digit', hour12: false }),
-        10
-      );
+      const hmParts = eatHmFmt.format(now).split(':');
+      const eatHour = parseInt(hmParts[0] || '0', 10);
+      const eatMin = parseInt(hmParts[1] || '0', 10);
       const totalMin = eatHour * 60 + eatMin;
       const isWeekendClosed =
         weekday === 'Sat' ||
@@ -230,7 +281,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   const unreadCount = notifications.filter((n) => !n.read).length;
 
   return (
-    <header className="sticky top-0 z-40 w-full bg-[#080C14]/95 backdrop-blur-md border-b border-slate-800">
+    <header className="print:hidden sticky top-0 z-40 w-full bg-[#06090F]/88 backdrop-blur-xl border-b border-white/[0.06]">
       <div className="max-w-7xl mx-auto px-3.5 sm:px-6">
         <div className="flex items-center justify-between gap-2 sm:gap-4 h-14 sm:h-16">
           {/* Left Zone: Brand Wordmark */}
@@ -268,7 +319,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           </nav>
 
           {/* Right Zone: Live Orders / Trade Log + Notifications Bell + EAT Clock + Brand Kit */}
-          <div className="hidden sm:flex items-center gap-2 shrink-0 relative">
+          <div ref={notifContainerRef} className="hidden sm:flex items-center gap-2 shrink-0 relative">
             {isLocked && (
               <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-red-950/90 border border-red-500/40 text-red-300 text-xs font-mono whitespace-nowrap">
                 <Lock className="w-3.5 h-3.5 text-red-400" />
@@ -361,6 +412,18 @@ export const Navbar: React.FC<NavbarProps> = ({
                 <Search className="w-3.5 h-3.5 text-[#D4AF37]" />
                 <span className="hidden 2xl:inline">Jump</span>
                 <span className="text-[10px] text-slate-500">⌘K</span>
+              </button>
+            )}
+
+            {onOpenCheatSheet && (
+              <button
+                type="button"
+                onClick={onOpenCheatSheet}
+                title="1-Page Printable Strategy & EAT Killzone Cheat Sheet"
+                className="p-2 rounded-xl bg-[#0B1120] hover:bg-slate-900 text-slate-300 hover:text-[#D4AF37] border border-slate-800 hover:border-[#D4AF37]/50 transition shrink-0"
+                aria-label="Open printable cheat sheet"
+              >
+                <Printer className="w-4 h-4" />
               </button>
             )}
 
@@ -625,6 +688,19 @@ export const Navbar: React.FC<NavbarProps> = ({
               <Sparkles className="w-3.5 h-3.5 shrink-0" />
               <span>Brand Kit</span>
             </button>
+            {onOpenCheatSheet && (
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  onOpenCheatSheet();
+                }}
+                className="col-span-2 flex items-center justify-center gap-1.5 px-2.5 py-2.5 rounded-xl bg-slate-900 border border-[#D4AF37]/30 text-[#F3D36B] text-xs font-bold whitespace-nowrap"
+              >
+                <Printer className="w-3.5 h-3.5 shrink-0" />
+                <span>1-Page Cheat Sheet (Print / PDF)</span>
+              </button>
+            )}
           </div>
           <div className="flex justify-center pt-1">
             <PWAInstallButton compact />

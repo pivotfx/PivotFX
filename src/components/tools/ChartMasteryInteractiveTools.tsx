@@ -26,6 +26,7 @@ import {
 import { CandlestickVisualizer, CandleData } from '../common/CandlestickVisualizer';
 import { TradingViewNavigationGuide } from './TradingViewNavigationGuide';
 import { TradingViewEmbedWidget } from './TradingViewEmbedWidget';
+import { PracticeReplaySimulator } from './PracticeReplaySimulator';
 import { CurrencyPair, Timeframe } from '../../types';
 
 interface ChartToolElement {
@@ -814,6 +815,8 @@ export const ChartMasteryInteractiveTools: React.FC = () => {
           </div>
         </div>
       )}
+
+      <PracticeReplaySimulator />
     </div>
   );
 };

@@ -10,6 +10,7 @@ import {
   TrendingDown,
   TrendingUp,
 } from 'lucide-react';
+import { TermFlashcardsDeck } from './TermFlashcardsDeck';
 import { CurrencyPair, Timeframe } from '../../types';
 import { LiveInteractiveCandleChart } from './LiveInteractiveCandleChart';
 import {
@@ -112,7 +113,15 @@ export const FxAcademyInteractiveTools: React.FC = () => {
   const [calcTpPips, setCalcTpPips] = useState<number>(60);
 
   useEffect(() => {
-    const unsub = globalLiveStream.subscribe((next) => setStreamState(next));
+    let lastPush = 0;
+    const unsub = globalLiveStream.subscribe((next) => {
+      if (document.hidden) return;
+      const now = Date.now();
+      if (now - lastPush >= 4000) {
+        lastPush = now;
+        setStreamState(next);
+      }
+    });
     const unsubTz = subscribeTimezoneChange(() => setTzTick((n) => n + 1));
     return () => {
       unsub();
@@ -720,6 +729,8 @@ export const FxAcademyInteractiveTools: React.FC = () => {
           ))}
         </div>
       )}
+
+      <TermFlashcardsDeck />
     </div>
   );
 };

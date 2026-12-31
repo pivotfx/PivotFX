@@ -21,6 +21,7 @@ import {
 } from '../../utils/liveMarketEngine';
 import { CurrencyPair } from '../../types';
 import { VisualConceptAtlas } from '../masterclass/VisualConceptAtlas';
+import { StrategyFitMatcher } from './StrategyFitMatcher';
 
 interface StrategySetup {
   id: string;
@@ -61,7 +62,15 @@ export const StrategyVaultInteractiveTools: React.FC = () => {
   const [streamState, setStreamState] = useState<GlobalStreamState>(() => globalLiveStream.getState());
 
   useEffect(() => {
-    const unsub = globalLiveStream.subscribe((next) => setStreamState(next));
+    let lastPush = 0;
+    const unsub = globalLiveStream.subscribe((next) => {
+      if (document.hidden) return;
+      const now = Date.now();
+      if (now - lastPush >= 4000) {
+        lastPush = now;
+        setStreamState(next);
+      }
+    });
     return () => unsub();
   }, []);
 
@@ -647,6 +656,7 @@ export const StrategyVaultInteractiveTools: React.FC = () => {
       </div>
 
       {/* Beginner-to-Pro Visual Concept & Strategy Field Guide (Top-Down, ORB, Sweep, BOS, CHoCH, FVG, OB, IFVG, OTE, CRT) */}
+      <StrategyFitMatcher />
       <VisualConceptAtlas mode="strategies" pillarId="/strategy-vault" />
 
       {/* Interactive 10-Trade & 30-Trade Expectancy & Breakeven Profit Calculator */}

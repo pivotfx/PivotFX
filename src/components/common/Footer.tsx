@@ -15,13 +15,13 @@ export const Footer: React.FC<FooterProps> = ({
   onOpenBackup,
 }) => {
   return (
-    <footer className="w-full bg-[#060910] border-t border-slate-800 text-slate-400 mt-12 sm:mt-16 overflow-hidden">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-10 sm:pt-12 pb-24 md:pb-12">
+    <footer className="print:hidden w-full bg-[#06090F] border-t border-white/[0.06] text-slate-400 mt-14 sm:mt-20 overflow-hidden">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-12 sm:pt-14 pb-24 md:pb-14">
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-8 lg:gap-10 mb-10 items-start">
           {/* Col 1: Brand & Identity (4 Cols on Desktop, min-w-0 prevents text collision) */}
           <div className="lg:col-span-4 min-w-0 space-y-3.5">
             <Logo size="md" showBadge={false} />
-            <p className="text-[11px] font-mono text-[#D4AF37] leading-snug">
+            <p className="text-[11px] font-mono text-[#D9B44A] leading-snug">
               Institutional Desk · Live Telemetry · Human Co-Pilot
             </p>
             <p className="text-xs text-slate-400 leading-relaxed max-w-sm">

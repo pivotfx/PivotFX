@@ -19,10 +19,13 @@ import {
   ChevronRight,
   Clock,
   Copy,
+  Crosshair,
   Eye,
   Layers,
   MapPin,
+  Pause,
   PauseCircle,
+  Play,
   ShieldAlert,
   Sparkles,
   Target,
@@ -53,11 +56,228 @@ const TAG_COLORS: Record<NonNullable<AtlasCandle['tagTone']>, { bg: string; text
   slate: { bg: '#111827', text: '#CBD5E1', border: '#475569' },
 };
 
+interface CandleStoryMetrics {
+  direction: 'Bullish' | 'Bearish' | 'Indecision';
+  unit: string;
+  decimals: number;
+  bodyVal: string;
+  upperVal: string;
+  lowerVal: string;
+  whoWon: string;
+}
+
+function describeCandleStory(bar: AtlasCandle, pair: string): CandleStoryMetrics {
+  const isJpy = /JPY/i.test(pair);
+  const isPoints = /XAU|NAS|US30|SPX/i.test(pair);
+  const factor = isJpy ? 100 : isPoints ? 1 : 10000;
+  const decimals = isJpy ? 2 : /NAS|US30/i.test(pair) ? 0 : isPoints ? 1 : 4;
+  const unit = isPoints ? 'pts' : 'pips';
+
+  const body = Math.abs(bar.close - bar.open);
+  const range = Math.max(bar.high - bar.low, 1e-9);
+  const upperWick = Math.max(0, bar.high - Math.max(bar.open, bar.close));
+  const lowerWick = Math.max(0, Math.min(bar.open, bar.close) - bar.low);
+  const isBull = bar.close > bar.open;
+  const isDoji = body <= range * 0.14;
+
+  let whoWon = isBull
+    ? 'Buyers edged ahead by the close after steady two-way trading.'
+    : 'Sellers edged ahead by the close after steady two-way trading.';
+
+  if (lowerWick >= range * 0.45 && lowerWick >= body * 1.8 && upperWick < lowerWick * 0.7) {
+    whoWon = 'Lower-wick rejection: sellers pushed down hard, then buyers absorbed it and snapped price back up.';
+  } else if (upperWick >= range * 0.45 && upperWick >= body * 1.8 && lowerWick < upperWick * 0.7) {
+    whoWon = 'Upper-wick rejection: buyers spiked higher, then sellers rejected it sharply back down.';
+  } else if (upperWick >= range * 0.3 && lowerWick >= range * 0.3) {
+    whoWon = 'Two-sided battle: sharp wicks both ways show stops swept on both sides before settling.';
+  } else if (isDoji) {
+    whoWon = 'Stalemate candle (Doji): neither side won control — wait for the next decisive close.';
+  } else if (body >= range * 0.65) {
+    whoWon = isBull
+      ? 'Full-body bullish push: buyers controlled almost the entire candle from open to close.'
+      : 'Full-body bearish push: sellers controlled almost the entire candle from open to close.';
+  }
+
+  return {
+    direction: isDoji ? 'Indecision' : isBull ? 'Bullish' : 'Bearish',
+    unit,
+    decimals,
+    bodyVal: (body * factor).toFixed(isPoints && !/NAS/i.test(pair) ? 1 : isPoints ? 0 : 1),
+    upperVal: (upperWick * factor).toFixed(isPoints && !/NAS/i.test(pair) ? 1 : isPoints ? 0 : 1),
+    lowerVal: (lowerWick * factor).toFixed(isPoints && !/NAS/i.test(pair) ? 1 : isPoints ? 0 : 1),
+    whoWon,
+  };
+}
+
+interface SpotDrillInfo {
+  targetIdx: number;
+  prompt: string;
+  hint: string;
+}
+
+const DRILL_STORAGE_KEY = 'pivotfx_spot_drills_done';
+
+const CARD_DRILL_META: Record<string, { tagMatch: string[]; prompt: string; hint: string }> = {
+  bos: {
+    tagMatch: ['BOS'],
+    prompt: 'Tap the exact candle whose BODY close confirmed the Bullish Break of Structure (BOS).',
+    hint: 'Look for the strong green candle that closes clearly above the prior swing high.',
+  },
+  choch: {
+    tagMatch: ['CHoCH'],
+    prompt: 'Tap the candle that printed the first Bullish Change of Character (CHoCH).',
+    hint: 'Find the green candle closing above the last Lower High after the low sweep.',
+  },
+  fvg: {
+    tagMatch: ['50% C.E.', 'DISP'],
+    prompt: 'Tap the candle that pulled back into the 50% FVG midpoint (Consequent Encroachment).',
+    hint: 'Look for the bearish retest bar dipping into the middle of the 3-candle gap.',
+  },
+  'liquidity-sweep': {
+    tagMatch: ['SWEEP'],
+    prompt: 'Tap the manipulation candle that swept Buy-Side Liquidity and closed back inside.',
+    hint: 'Look for the tall upper wick poking past the Equal Highs before snapping down.',
+  },
+  'order-block': {
+    tagMatch: ['Bull OB'],
+    prompt: 'Tap the Bullish Order Block candle you should mark before the explosive rally.',
+    hint: 'Find the LAST red candle immediately before the strong green displacement move.',
+  },
+  'top-down': {
+    tagMatch: ['CHoCH'],
+    prompt: 'Tap the M15 confirmation candle that aligned lower-timeframe flow with H4 demand.',
+    hint: 'Find the strong bullish bar closing back above the minor M15 lower high.',
+  },
+  orb: {
+    tagMatch: ['BREAK'],
+    prompt: 'Tap the candle that confirmed a valid body-close breakout above the Opening Range High.',
+    hint: 'Skip the opening box bars — pick the decisive green candle closing outside the box.',
+  },
+  'breaker-ifvg': {
+    tagMatch: ['INVERT'],
+    prompt: 'Tap the candle that broke down through the Bullish FVG and inverted it into resistance.',
+    hint: 'Look for the heavy red displacement candle closing below the old green gap.',
+  },
+  'ote-fib': {
+    tagMatch: ['70.5% OTE'],
+    prompt: 'Tap the candle that dipped into the 70.5% OTE Discount sweet spot.',
+    hint: 'Look below the 50% midpoint for the pullback low where buyers stepped in.',
+  },
+  crt: {
+    tagMatch: ['PURGE'],
+    prompt: 'Tap the candle that purged CRH and closed back inside the H4 Candle Range.',
+    hint: 'Spot the upper wick poking above the reference high before reclaiming inside.',
+  },
+  'candle-anatomy': {
+    tagMatch: ['PIN BAR'],
+    prompt: 'Tap the Bullish Pin Bar showing the 20-pip lower-wick rejection at support.',
+    hint: 'Look for the tiny body with a long lower wick rejecting the support zone.',
+  },
+  'sr-flip': {
+    tagMatch: ['FLIP'],
+    prompt: 'Tap the retest candle confirming broken support flipped into new resistance.',
+    hint: 'Pick the candle right AFTER the big breakdown bar that wicks up to the line and fails.',
+  },
+  'amd-po3': {
+    tagMatch: ['M: TRAP'],
+    prompt: 'Tap the Manipulation (M) fakeout candle that swept the Asian Accumulation box.',
+    hint: 'Look for the deep lower wick poking under the sideways box before snapping up.',
+  },
+  'judas-swing': {
+    tagMatch: ['JUDAS'],
+    prompt: 'Tap the London Judas Swing fakeout candle that trapped early breakout buyers.',
+    hint: 'Spot the sharp upward spike clearing the Asian High right before the reversal slam.',
+  },
+  'asian-sweep': {
+    tagMatch: ['SWEEP'],
+    prompt: 'Tap the candle that swept the Asian Low and closed back inside the box.',
+    hint: 'Look for the lower wick dipping beneath the overnight box before reclaiming inside.',
+  },
+  'ema-rsi': {
+    tagMatch: ['EMA BOUNCE'],
+    prompt: 'Tap the pullback candle that rejected the 20/50 EMA value pocket.',
+    hint: 'Spot the hammer-like pullback wick dipping down toward the 50 EMA before closing green.',
+  },
+  'sl-tp-plan': {
+    tagMatch: ['TP1 BE'],
+    prompt: 'Tap the TP1 candle where you lock 50% profit and move Stop Loss to breakeven.',
+    hint: 'Pick the first milestone bar mid-way between Entry and full TP2.',
+  },
+  'news-holiday-trap': {
+    tagMatch: ['WHIPSAW'],
+    prompt: 'Tap the extreme news release whipsaw candle where spreads explode both ways.',
+    hint: 'Find the giant candle shooting sharply both down and up at once.',
+  },
+  'pdh-pdl-sweep': {
+    tagMatch: ['PDL SWEEP'],
+    prompt: 'Tap the manipulation candle that swept Previous Day Low and closed back inside.',
+    hint: 'Spot the sharp lower wick poking beneath the PDL line before snapping back up.',
+  },
+  'ict-2022-model': {
+    tagMatch: ['MSS DISP'],
+    prompt: 'Tap the violent displacement candle that triggered the Market Structure Shift (MSS).',
+    hint: 'Find the oversized green bar ripping upward right after the low sweep to create the FVG.',
+  },
+  'smt-divergence': {
+    tagMatch: ['SMT LOW'],
+    prompt: 'Tap the exact candle where EUR/USD swept lower while its twin GBP/USD held higher.',
+    hint: 'Look for the deepest lower wick breaking below the prior equal low line.',
+  },
+  'fakey-inside-bar': {
+    tagMatch: ['FAKEY'],
+    prompt: 'Tap the Fakey candle that falsely broke above the Mother Bar and closed back inside.',
+    hint: 'Pick the candle right AFTER the small Inside Bar with the tall trapping upper wick.',
+  },
+  'adr-london-close': {
+    tagMatch: ['ADR EXHAUST'],
+    prompt: 'Tap the ADR exhaustion rejection candle at the 18:15 EAT London Close high.',
+    hint: 'Spot the candle stretching above 100% ADR with a long upper rejection wick.',
+  },
+  'vwap-pullback': {
+    tagMatch: ['VWAP TAP'],
+    prompt: 'Tap the value pullback candle that tapped Session VWAP and rejected upward.',
+    hint: 'Look for the candle dipping cleanly into the VWAP pocket right before the rally resumes.',
+  },
+};
+
+function getDrillForCard(card: VisualConceptCardData): SpotDrillInfo {
+  const meta = CARD_DRILL_META[card.id];
+  if (meta) {
+    for (const candidate of meta.tagMatch) {
+      const idx = card.bars.findIndex((b) => (b.tag || '').toLowerCase() === candidate.toLowerCase());
+      if (idx >= 0) {
+        return { targetIdx: idx, prompt: meta.prompt, hint: meta.hint };
+      }
+    }
+  }
+  const fallbackIdx = card.bars.findIndex((b) => Boolean(b.tag));
+  return {
+    targetIdx: fallbackIdx >= 0 ? fallbackIdx : Math.floor(card.bars.length / 2),
+    prompt: 'Tap the key signal candle that triggered this setup.',
+    hint: 'Watch for the decisive rejection wick, sweep, or body-close break.',
+  };
+}
+
+function loadDrilledCards(): string[] {
+  try {
+    const raw = localStorage.getItem(DRILL_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter((x) => typeof x === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
 interface AtlasChartSvgProps {
   bars: AtlasCandle[];
   lines: AtlasLine[];
   zones: AtlasZone[];
   visibleCount?: number;
+  selectedIdx?: number;
+  onSelectBar?: (idx: number) => void;
+  hideAnnotations?: boolean;
+  drillHighlight?: { idx: number; tone: 'correct' | 'wrong' } | null;
   compact?: boolean;
 }
 
@@ -66,6 +286,10 @@ const AtlasChartSvg: React.FC<AtlasChartSvgProps> = ({
   lines,
   zones,
   visibleCount,
+  selectedIdx,
+  onSelectBar,
+  hideAnnotations = false,
+  drillHighlight = null,
   compact = false,
 }) => {
   const width = compact ? 260 : 720;
@@ -160,7 +384,7 @@ const AtlasChartSvg: React.FC<AtlasChartSvgProps> = ({
       })}
 
       {/* Horizontal Key Lines */}
-      {lines.map((l, i) => {
+      {!hideAnnotations && lines.map((l, i) => {
         const sIdx = l.startIdx ?? 0;
         if (sIdx >= shownCount && !compact) return null;
         const x1 = Math.max(padLeft, xCenter(sIdx) - xStep * 0.35);
@@ -198,7 +422,10 @@ const AtlasChartSvg: React.FC<AtlasChartSvgProps> = ({
       {/* Candlesticks */}
       {shownBars.map((b, idx) => {
         const isBull = b.close >= b.open;
-        const isLatest = !compact && idx === shownCount - 1;
+        const activeIdx = selectedIdx ?? shownCount - 1;
+        const isLatest = !compact && idx === activeIdx;
+        const isDrillCorrect = drillHighlight && drillHighlight.idx === idx && drillHighlight.tone === 'correct';
+        const isDrillWrong = drillHighlight && drillHighlight.idx === idx && drillHighlight.tone === 'wrong';
         const bodyTop = yOf(Math.max(b.open, b.close));
         const bodyBot = yOf(Math.min(b.open, b.close));
         const bodyH = Math.max(compact ? 2 : 3, bodyBot - bodyTop);
@@ -206,7 +433,39 @@ const AtlasChartSvg: React.FC<AtlasChartSvgProps> = ({
         const color = isBull ? '#00C261' : '#F43F5E';
 
         return (
-          <g key={`b-${idx}`}>
+          <g
+            key={`b-${idx}`}
+            onClick={!compact && onSelectBar ? () => onSelectBar(idx) : undefined}
+            className={!compact && onSelectBar ? 'cursor-pointer' : undefined}
+          >
+            {!compact && onSelectBar && (
+              <rect
+                x={cx - xStep * 0.44}
+                y={padTop - 4}
+                width={xStep * 0.88}
+                height={chartH + 8}
+                rx={6}
+                fill={
+                  isDrillCorrect
+                    ? 'rgba(0, 194, 97, 0.18)'
+                    : isDrillWrong
+                    ? 'rgba(244, 63, 94, 0.18)'
+                    : isLatest
+                    ? 'rgba(212, 175, 55, 0.12)'
+                    : 'transparent'
+                }
+                stroke={
+                  isDrillCorrect
+                    ? 'rgba(0, 194, 97, 0.75)'
+                    : isDrillWrong
+                    ? 'rgba(244, 63, 94, 0.75)'
+                    : isLatest
+                    ? 'rgba(212, 175, 55, 0.45)'
+                    : 'transparent'
+                }
+                strokeWidth={1.2}
+              />
+            )}
             <line
               x1={cx}
               y1={yOf(b.high)}
@@ -239,7 +498,7 @@ const AtlasChartSvg: React.FC<AtlasChartSvgProps> = ({
                 {b.label}
               </text>
             )}
-            {!compact && b.tag && b.tagTone && (
+            {!compact && !hideAnnotations && b.tag && b.tagTone && (
               (() => {
                 const tc = TAG_COLORS[b.tagTone];
                 const placeAbove = isBull || b.tagTone === 'red' || b.tagTone === 'sky';
@@ -307,14 +566,54 @@ export const VisualConceptAtlas: React.FC<VisualConceptAtlasProps> = ({
   const [selectedCategory, setSelectedCategory] = useState<'All' | VisualAtlasCategory>('All');
   const [activeCardId, setActiveCardId] = useState<string | null>(null);
   const [visibleBars, setVisibleBars] = useState<number>(99);
+  const [focusedBarIdx, setFocusedBarIdx] = useState<number>(0);
+  const [isPlayingStory, setIsPlayingStory] = useState<boolean>(false);
   const [showAllInLesson, setShowAllInLesson] = useState<boolean>(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [chartMode, setChartMode] = useState<'story' | 'drill'>('story');
+  const [drillGuessIdx, setDrillGuessIdx] = useState<number | null>(null);
+  const [drillRevealed, setDrillRevealed] = useState<boolean>(false);
+  const [drilledCardIds, setDrilledCardIds] = useState<string[]>(() => loadDrilledCards());
 
   useEffect(() => {
     setSelectedCategory('All');
     setShowAllInLesson(false);
-    setActiveCardId(null);
-  }, [effectivePillarId]);
+    setIsPlayingStory(false);
+    setChartMode('story');
+    let pendingCard: string | null = null;
+    try {
+      const candidate = window.sessionStorage.getItem('pivotfx_pending_visual_card');
+      if (candidate && pillarPool.some((c) => c.id === candidate)) {
+        pendingCard = candidate;
+        window.sessionStorage.removeItem('pivotfx_pending_visual_card');
+      }
+    } catch {
+      // ignore storage errors
+    }
+    setActiveCardId(pendingCard);
+  }, [effectivePillarId, pillarPool]);
+
+  useEffect(() => {
+    const onOpenCard = (e: Event) => {
+      const detail = (e as CustomEvent<{ cardId: string; pillarId?: string; openChamber?: boolean }>).detail;
+      if (mode === 'strategies' && detail?.openChamber !== false) {
+        return;
+      }
+      if (detail?.cardId && pillarPool.some((c) => c.id === detail.cardId)) {
+        try {
+          window.sessionStorage.removeItem('pivotfx_pending_visual_card');
+        } catch {
+          // ignore
+        }
+        setSelectedCategory('All');
+        setActiveCardId(detail.cardId);
+        setChartMode('story');
+        setVisibleBars(99);
+      }
+    };
+    window.addEventListener('pivotfx:open-visual-card', onOpenCard);
+    return () => window.removeEventListener('pivotfx:open-visual-card', onOpenCard);
+  }, [pillarPool]);
 
   const displayedCards = useMemo<VisualConceptCardData[]>(() => {
     if (pillarPool.length === 0) return [];
@@ -340,8 +639,27 @@ export const VisualConceptAtlas: React.FC<VisualConceptAtlasProps> = ({
   useEffect(() => {
     if (activeCard) {
       setVisibleBars(activeCard.bars.length);
+      setFocusedBarIdx(activeCard.bars.length - 1);
+      setIsPlayingStory(false);
+      setChartMode('story');
+      setDrillGuessIdx(null);
+      setDrillRevealed(false);
     }
   }, [activeCard?.id]);
+
+  useEffect(() => {
+    if (!isPlayingStory || !activeCard) return;
+    if (visibleBars >= activeCard.bars.length) {
+      setIsPlayingStory(false);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      const next = Math.min(activeCard.bars.length, visibleBars + 1);
+      setVisibleBars(next);
+      setFocusedBarIdx(next - 1);
+    }, 1600);
+    return () => window.clearTimeout(timer);
+  }, [isPlayingStory, visibleBars, activeCard]);
 
   useEffect(() => {
     if (!activeCard || pillarPool.length === 0) return;
@@ -372,12 +690,33 @@ export const VisualConceptAtlas: React.FC<VisualConceptAtlasProps> = ({
       `When to WAIT: ${card.tradePlan.whenToWait}`,
       `Example: ${card.realExample.pair} (${card.realExample.timeframe}) ${card.realExample.direction} @ ${card.realExample.entry} | SL ${card.realExample.sl} | TP ${card.realExample.tp} (${card.realExample.rr})`,
     ].join('\n');
+    let copied = false;
     try {
-      await navigator.clipboard.writeText(text);
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+        copied = true;
+      }
+    } catch {
+      copied = false;
+    }
+    if (!copied) {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.left = '-9999px';
+        document.body.appendChild(ta);
+        ta.select();
+        copied = document.execCommand('copy');
+        document.body.removeChild(ta);
+      } catch {
+        copied = false;
+      }
+    }
+    if (copied) {
       setCopiedId(card.id);
       window.setTimeout(() => setCopiedId((prev) => (prev === card.id ? null : prev)), 2000);
-    } catch {
-      // ignore clipboard errors
     }
   };
 
@@ -407,7 +746,14 @@ export const VisualConceptAtlas: React.FC<VisualConceptAtlasProps> = ({
         'Tap any card to replay the setup step by step with plain-English notes, real numeric examples, and risk rules.';
 
   const shownCount = activeCard ? Math.max(1, Math.min(activeCard.bars.length, visibleBars)) : 1;
-  const activeStepBar = activeCard ? activeCard.bars[shownCount - 1] : null;
+  const activeBarIndex = activeCard
+    ? Math.max(0, Math.min(shownCount - 1, focusedBarIdx))
+    : 0;
+  const activeStepBar = activeCard ? activeCard.bars[activeBarIndex] : null;
+  const activeCandleStory =
+    activeCard && activeStepBar
+      ? describeCandleStory(activeStepBar, activeCard.realExample.pair)
+      : null;
   const gridColsClass =
     displayedCards.length === 1
       ? 'grid-cols-1 max-w-md'
@@ -420,7 +766,10 @@ export const VisualConceptAtlas: React.FC<VisualConceptAtlasProps> = ({
       : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4';
 
   return (
-    <section className="rounded-3xl bg-[#0C1220] border border-[#D4AF37]/25 p-5 sm:p-6 space-y-5">
+    <section
+      id="visual-concept-atlas"
+      className="rounded-3xl bg-[#0C1220] border border-[#D4AF37]/25 p-5 sm:p-6 space-y-5"
+    >
       {/* Header Row */}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 pb-3.5 border-b border-slate-800/80">
         <div className="space-y-1">
@@ -525,10 +874,19 @@ export const VisualConceptAtlas: React.FC<VisualConceptAtlasProps> = ({
             </div>
 
             <div className="pt-2 border-t border-slate-800/70 flex items-center justify-between text-[10px] font-mono text-slate-400 group-hover:text-[#D4AF37] transition">
-              <span>{card.category}</span>
+              <span>
+                {drilledCardIds.includes(card.id) ? (
+                  <span className="inline-flex items-center gap-1 text-[#00C261] font-semibold">
+                    <CheckCircle2 className="w-3 h-3" />
+                    <span>Drilled</span>
+                  </span>
+                ) : (
+                  card.category
+                )}
+              </span>
               <span className="inline-flex items-center gap-1 font-semibold">
                 <Eye className="w-3 h-3" />
-                <span>Open Guide</span>
+                <span>Open &amp; Drill</span>
               </span>
             </div>
           </button>
@@ -641,62 +999,317 @@ export const VisualConceptAtlas: React.FC<VisualConceptAtlasProps> = ({
                 </div>
               )}
 
-              {/* Annotated Static Step-by-Step Candlestick Diagram */}
-              <div className="rounded-2xl bg-[#05080F] border border-slate-800/90 p-4 space-y-3">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs font-mono">
-                  <span className="text-slate-300 font-semibold">
-                    Visual Chart Sample · Bar {shownCount} of {activeCard.bars.length}
-                  </span>
-                  <div className="flex items-center gap-1.5 flex-wrap">
-                    <button
-                      type="button"
-                      onClick={() => setVisibleBars(1)}
-                      className="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 text-[11px]"
-                    >
-                      Replay
-                    </button>
-                    <button
-                      type="button"
-                      disabled={shownCount <= 1}
-                      onClick={() => setVisibleBars((v) => Math.max(1, v - 1))}
-                      className="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:opacity-40 border border-slate-700 text-slate-200 text-[11px]"
-                    >
-                      Prev Bar
-                    </button>
-                    <button
-                      type="button"
-                      disabled={shownCount >= activeCard.bars.length}
-                      onClick={() => setVisibleBars((v) => Math.min(activeCard.bars.length, v + 1))}
-                      className="px-2.5 py-1 rounded-lg bg-[#D4AF37]/20 hover:bg-[#D4AF37]/30 disabled:opacity-40 border border-[#D4AF37]/45 text-[#F3D36B] font-bold text-[11px]"
-                    >
-                      Next Bar
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setVisibleBars(activeCard.bars.length)}
-                      className="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 text-[11px]"
-                    >
-                      Full Setup
-                    </button>
-                  </div>
-                </div>
+              {/* Annotated Static Step-by-Step Candlestick Diagram + Spot the Setup Drill */}
+              {(() => {
+                const drill = getDrillForCard(activeCard);
+                const drillSolved = drillGuessIdx === drill.targetIdx;
+                const isDrillActive = chartMode === 'drill';
+                const drillVisibleBars = isDrillActive && !drillSolved && !drillRevealed
+                  ? Math.min(activeCard.bars.length, Math.max(drill.targetIdx + 2, 4))
+                  : shownCount;
+                const drillHighlight =
+                  isDrillActive && drillGuessIdx !== null
+                    ? { idx: drillGuessIdx, tone: drillSolved ? ('correct' as const) : ('wrong' as const) }
+                    : isDrillActive && drillRevealed
+                    ? { idx: drill.targetIdx, tone: 'correct' as const }
+                    : null;
 
-                <AtlasChartSvg
-                  bars={activeCard.bars}
-                  lines={activeCard.lines}
-                  zones={activeCard.zones}
-                  visibleCount={shownCount}
-                />
+                const handleDrillGuess = (idx: number) => {
+                  setDrillGuessIdx(idx);
+                  if (idx === drill.targetIdx) {
+                    setVisibleBars(activeCard.bars.length);
+                    setFocusedBarIdx(idx);
+                    if (!drilledCardIds.includes(activeCard.id)) {
+                      const next = [...drilledCardIds, activeCard.id];
+                      setDrilledCardIds(next);
+                      try {
+                        localStorage.setItem(DRILL_STORAGE_KEY, JSON.stringify(next));
+                      } catch {
+                        // ignore storage errors
+                      }
+                    }
+                  }
+                };
 
-                {activeStepBar && (
-                  <div className="px-3.5 py-2.5 rounded-xl bg-[#0C1220] border border-slate-800 flex items-start gap-2 text-xs">
-                    <span className="px-1.5 py-0.5 rounded bg-[#D4AF37]/15 text-[#F3D36B] font-mono font-bold text-[10px] shrink-0 mt-0.5">
-                      {activeStepBar.label}
-                    </span>
-                    <p className="text-slate-200 leading-relaxed">{activeStepBar.note}</p>
+                return (
+                  <div className="rounded-2xl bg-[#05080F] border border-slate-800/90 p-4 space-y-3.5">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs font-mono">
+                      <div className="flex items-center gap-1 p-0.5 rounded-xl bg-slate-950 border border-slate-800 self-start">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setChartMode('story');
+                            setDrillGuessIdx(null);
+                            setDrillRevealed(false);
+                          }}
+                          className={`min-h-[30px] px-3 py-1 rounded-lg text-[11px] font-semibold transition ${
+                            !isDrillActive
+                              ? 'bg-[#D4AF37]/15 text-[#F3D36B]'
+                              : 'text-slate-400 hover:text-white'
+                          }`}
+                        >
+                          Learn &amp; Story
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsPlayingStory(false);
+                            setChartMode('drill');
+                            setDrillGuessIdx(null);
+                            setDrillRevealed(false);
+                          }}
+                          className={`min-h-[30px] px-3 py-1 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1 transition ${
+                            isDrillActive
+                              ? 'bg-[#00C261]/15 text-[#00C261]'
+                              : 'text-slate-400 hover:text-white'
+                          }`}
+                        >
+                          <Crosshair className="w-3 h-3" />
+                          <span>Spot the Setup</span>
+                        </button>
+                      </div>
+
+                      {!isDrillActive ? (
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (isPlayingStory) {
+                                setIsPlayingStory(false);
+                              } else {
+                                if (shownCount >= activeCard.bars.length) {
+                                  setVisibleBars(1);
+                                  setFocusedBarIdx(0);
+                                }
+                                setIsPlayingStory(true);
+                              }
+                            }}
+                            className="px-2.5 py-1 rounded-lg bg-[#D4AF37]/20 hover:bg-[#D4AF37]/30 border border-[#D4AF37]/50 text-[#F3D36B] font-bold text-[11px] inline-flex items-center gap-1 transition"
+                          >
+                            {isPlayingStory ? (
+                              <>
+                                <Pause className="w-3 h-3" />
+                                <span>Pause</span>
+                              </>
+                            ) : (
+                              <>
+                                <Play className="w-3 h-3" />
+                                <span>Play Story</span>
+                              </>
+                            )}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setIsPlayingStory(false);
+                              setVisibleBars(1);
+                              setFocusedBarIdx(0);
+                            }}
+                            className="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 text-[11px]"
+                          >
+                            Restart
+                          </button>
+                          <button
+                            type="button"
+                            disabled={activeBarIndex <= 0}
+                            onClick={() => {
+                              setIsPlayingStory(false);
+                              setFocusedBarIdx(Math.max(0, activeBarIndex - 1));
+                            }}
+                            className="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:opacity-40 border border-slate-700 text-slate-200 text-[11px]"
+                          >
+                            Prev
+                          </button>
+                          <button
+                            type="button"
+                            disabled={activeBarIndex >= activeCard.bars.length - 1}
+                            onClick={() => {
+                              setIsPlayingStory(false);
+                              const next = Math.min(activeCard.bars.length - 1, activeBarIndex + 1);
+                              setVisibleBars((v) => Math.max(v, next + 1));
+                              setFocusedBarIdx(next);
+                            }}
+                            className="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:opacity-40 border border-slate-700 text-slate-200 text-[11px]"
+                          >
+                            Next
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setIsPlayingStory(false);
+                              setVisibleBars(activeCard.bars.length);
+                              setFocusedBarIdx(activeCard.bars.length - 1);
+                            }}
+                            className="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 text-[11px]"
+                          >
+                            Full Setup
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="flex items-center gap-2">
+                          <span className="text-[11px] text-slate-400">
+                            {drilledCardIds.length} mastered
+                          </span>
+                          {!drillSolved && !drillRevealed && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setDrillRevealed(true);
+                                setVisibleBars(activeCard.bars.length);
+                                setFocusedBarIdx(drill.targetIdx);
+                              }}
+                              className="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 text-[11px]"
+                            >
+                              Reveal Answer
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </div>
+
+                    {isDrillActive && (
+                      <div className="px-3.5 py-2.5 rounded-xl bg-[#0C1220] border border-[#00C261]/30 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                        <p className="text-slate-100 font-medium leading-relaxed">
+                          <strong className="text-[#00C261] font-mono mr-1.5">DRILL:</strong>
+                          {drill.prompt}
+                        </p>
+                      </div>
+                    )}
+
+                    <AtlasChartSvg
+                      bars={activeCard.bars}
+                      lines={activeCard.lines}
+                      zones={activeCard.zones}
+                      visibleCount={drillVisibleBars}
+                      selectedIdx={isDrillActive ? undefined : activeBarIndex}
+                      hideAnnotations={isDrillActive && !drillSolved && !drillRevealed}
+                      drillHighlight={drillHighlight}
+                      onSelectBar={(idx) => {
+                        if (isDrillActive) {
+                          if (!drillSolved && !drillRevealed) handleDrillGuess(idx);
+                          return;
+                        }
+                        setIsPlayingStory(false);
+                        setVisibleBars((v) => Math.max(v, idx + 1));
+                        setFocusedBarIdx(idx);
+                      }}
+                    />
+
+                    {isDrillActive && (drillGuessIdx !== null || drillRevealed) && (
+                      <div
+                        className={`p-3.5 rounded-xl border text-xs space-y-1.5 ${
+                          drillSolved
+                            ? 'bg-emerald-950/30 border-emerald-500/45 text-emerald-100'
+                            : drillRevealed
+                            ? 'bg-[#0C1220] border-[#D4AF37]/40 text-slate-200'
+                            : 'bg-rose-950/25 border-rose-500/40 text-rose-100'
+                        }`}
+                      >
+                        <div className="font-mono font-bold text-[11px]">
+                          {drillSolved
+                            ? `Nailed it! Candle ${drill.targetIdx + 1} (${activeCard.bars[drill.targetIdx].label}) is the exact signal.`
+                            : drillRevealed
+                            ? `Answer revealed: Candle ${drill.targetIdx + 1} (${activeCard.bars[drill.targetIdx].label}).`
+                            : `Not Candle ${(drillGuessIdx ?? 0) + 1} — try another bar!`}
+                        </div>
+                        <p className="leading-relaxed">
+                          {drillSolved || drillRevealed
+                            ? activeCard.bars[drill.targetIdx].note
+                            : `Hint: ${drill.hint}`}
+                        </p>
+                      </div>
+                    )}
+
+                    {(!isDrillActive || drillSolved || drillRevealed) && (
+                      <>
+                        {/* Clickable Chapter Timeline Strip */}
+                        <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 touch-scroll-x">
+                          {activeCard.bars.map((bar, idx) => {
+                            const isActive = idx === activeBarIndex;
+                            const isBull = bar.close >= bar.open;
+                            return (
+                              <button
+                                key={`${bar.label}-${idx}`}
+                                type="button"
+                                onClick={() => {
+                                  setIsPlayingStory(false);
+                                  setVisibleBars((v) => Math.max(v, idx + 1));
+                                  setFocusedBarIdx(idx);
+                                }}
+                                className={`min-h-[30px] px-2.5 py-1 rounded-lg border text-[10px] font-mono inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition ${
+                                  isActive
+                                    ? 'bg-[#D4AF37]/15 border-[#D4AF37]/55 text-[#F3D36B] font-bold'
+                                    : 'bg-[#090E19] border-slate-800 text-slate-400 hover:text-white hover:border-slate-700'
+                                }`}
+                              >
+                                <span
+                                  className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                                    isBull ? 'bg-[#00C261]' : 'bg-rose-500'
+                                  }`}
+                                />
+                                <span>
+                                  {idx + 1}. {bar.tag || bar.label}
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+
+                        {/* Live Candle Story & OHLC Anatomy Readout */}
+                        {activeStepBar && activeCandleStory && (
+                          <div className="p-3.5 rounded-xl bg-[#0C1220] border border-[#D4AF37]/25 space-y-2.5 text-xs">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div className="flex items-center gap-2 flex-wrap font-mono text-[11px]">
+                                <span className="px-2 py-0.5 rounded bg-[#D4AF37]/15 text-[#F3D36B] font-bold">
+                                  Candle {activeBarIndex + 1}: {activeStepBar.label}
+                                </span>
+                                <span
+                                  className={
+                                    activeCandleStory.direction === 'Bullish'
+                                      ? 'text-[#00C261] font-semibold'
+                                      : activeCandleStory.direction === 'Bearish'
+                                      ? 'text-rose-400 font-semibold'
+                                      : 'text-slate-300 font-semibold'
+                                  }
+                                >
+                                  {activeCandleStory.direction}
+                                </span>
+                                {activeStepBar.tag && (
+                                  <span className="px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700 text-slate-200 text-[10px] font-semibold">
+                                    {activeStepBar.tag}
+                                  </span>
+                                )}
+                              </div>
+                              <div className="flex items-center gap-2.5 text-[10px] font-mono text-slate-400 tabular-nums flex-wrap">
+                                <span>O <strong className="text-slate-200">{activeStepBar.open.toFixed(activeCandleStory.decimals)}</strong></span>
+                                <span>H <strong className="text-slate-200">{activeStepBar.high.toFixed(activeCandleStory.decimals)}</strong></span>
+                                <span>L <strong className="text-slate-200">{activeStepBar.low.toFixed(activeCandleStory.decimals)}</strong></span>
+                                <span>C <strong className="text-slate-200">{activeStepBar.close.toFixed(activeCandleStory.decimals)}</strong></span>
+                              </div>
+                            </div>
+
+                            <p className="text-white leading-relaxed font-medium">
+                              {activeStepBar.note}
+                            </p>
+
+                            <div className="pt-2 border-t border-slate-800/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-[11px]">
+                              <p className="text-slate-300 leading-relaxed">
+                                <strong className="text-sky-300 font-mono mr-1.5">What this candle says:</strong>
+                                {activeCandleStory.whoWon}
+                              </p>
+                              <div className="flex items-center gap-2.5 font-mono text-[10px] text-slate-400 shrink-0 tabular-nums">
+                                <span>Body <strong className="text-white">{activeCandleStory.bodyVal}</strong></span>
+                                <span>Up Wick <strong className="text-white">{activeCandleStory.upperVal}</strong></span>
+                                <span>Low Wick <strong className="text-white">{activeCandleStory.lowerVal} {activeCandleStory.unit}</strong></span>
+                              </div>
+                            </div>
+                          </div>
+                        )}
+                      </>
+                    )}
                   </div>
-                )}
-              </div>
+                );
+              })()}
 
               {/* How It Forms + How It Appears */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

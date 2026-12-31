@@ -89,8 +89,31 @@ export const MacroTradeSafetyTools: React.FC<MacroTradeSafetyToolsProps> = ({
   useEffect(() => {
     const tickId = window.setInterval(() => {
       if (!document.hidden) setEatClockTick((t) => (t + 1) % 86400);
-    }, 1000);
+    }, 15000);
+    let lastMarketsPush = 0;
+    const init = globalLiveStream.getState();
+    let prevSig = {
+      lockedPairs: init.lockedPairs,
+      superAiNotes: init.superAiNotes,
+      activeBroker: init.activeBroker,
+      activeOrders: init.activeOrders,
+    };
     const unsubscribe = globalLiveStream.subscribe((streamState) => {
+      if (document.hidden) return;
+      const urgentChange =
+        streamState.lockedPairs !== prevSig.lockedPairs ||
+        streamState.superAiNotes !== prevSig.superAiNotes ||
+        streamState.activeBroker !== prevSig.activeBroker ||
+        streamState.activeOrders !== prevSig.activeOrders;
+      const now = Date.now();
+      if (!urgentChange && now - lastMarketsPush < 2500) return;
+      lastMarketsPush = now;
+      prevSig = {
+        lockedPairs: streamState.lockedPairs,
+        superAiNotes: streamState.superAiNotes,
+        activeBroker: streamState.activeBroker,
+        activeOrders: streamState.activeOrders,
+      };
       setMarkets(streamState.markets);
       setSyncedAt(streamState.syncedAt);
       setLiveConnected(streamState.liveFeedConnected);

@@ -8,6 +8,8 @@ import {
   Sparkles,
   ArrowRight
 } from 'lucide-react';
+import { PreTradeChecklistGate } from './PreTradeChecklistGate';
+import { RiskOfRuinSimulator } from './RiskOfRuinSimulator';
 
 export const RiskInteractiveTools: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'lot' | 'rrr' | 'compound'>('lot');
@@ -366,6 +368,9 @@ export const RiskInteractiveTools: React.FC = () => {
           </div>
         </div>
       )}
+
+      <PreTradeChecklistGate />
+      <RiskOfRuinSimulator />
     </div>
   );
 };

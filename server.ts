@@ -1202,6 +1202,10 @@ function buildDeterministicSuperNote(body: SuperAnalysisRequest) {
     : '';
 
   const strategyName = body.recommendedStrategy || (emaAligned ? '20/50 EMA Value Zone Pullback' : 'Liquidity Sweep & BOS Confirmation');
+  const isHolidayOrMacroRisk = /holiday|blackout|nfp|fomc|cpi/i.test(`${body.windowHeadline || ''} ${body.executionReadinessReason || ''}`);
+  const macroPrefix = isHolidayOrMacroRisk && !isBlockedGate
+    ? 'MACRO / HOLIDAY CAUTION (thin liquidity or high-impact news window — wait 15m post-release or stand aside). '
+    : '';
   const headline = isBlockedGate
     ? `${pair} (${tf}) · ${readinessGate} · Stand Aside @ ${price}`
     : `${pair} (${tf}) · ${strategyName} · ${dir} @ ${price} (R:R ${body.riskReward || '1:2.4'})`;
@@ -1209,10 +1213,10 @@ function buildDeterministicSuperNote(body: SuperAnalysisRequest) {
   const tacticalNote = isBlockedGate
     ? `${gatePrefix}Strategy Watch (${strategyName}): Projected structure favors ${dir} (${trendLabel}) @ ${price} (EMA20 ${ema20} / EMA50 ${ema50}, RSI ${rsi}), with defensive levels SL ${sl}, TP1 ${tp1}, TP2 ${tp2}, TP3 ${tp3}.`
     : dir === 'BUY'
-    ? `${gatePrefix}[${strategyName}] ${pair} (${tf}) holds ${trendLabel} structure @ ${price} with ${
+    ? `${macroPrefix}${gatePrefix}[${strategyName}] ${pair} (${tf}) holds ${trendLabel} structure @ ${price} with ${
         emaAligned ? 'bullish 20/50 EMA expansion' : 'institutional demand support near 20 EMA'
       } (EMA20 ${ema20} / EMA50 ${ema50}, RSI ${rsi}). Enter BUY on confirmed candle close with structure-anchored SL ${sl}, book 50% at TP1 ${tp1}, core target TP2 ${tp2}, and 48H swing TP3 ${tp3}.`
-    : `${gatePrefix}[${strategyName}] ${pair} (${tf}) holds ${trendLabel} structure @ ${price} with ${
+    : `${macroPrefix}${gatePrefix}[${strategyName}] ${pair} (${tf}) holds ${trendLabel} structure @ ${price} with ${
         emaAligned ? 'bearish 20/50 EMA distribution' : 'institutional supply rejection below 20 EMA'
       } (EMA20 ${ema20} / EMA50 ${ema50}, RSI ${rsi}). Enter SELL on confirmed candle close with structure-anchored SL ${sl}, book 50% at TP1 ${tp1}, core target TP2 ${tp2}, and 48H swing TP3 ${tp3}.`;
 
@@ -2228,7 +2232,7 @@ async function startServer() {
           : '',
         `Macro & Kenya Session: DXY=${body.dxyPressurePct ?? 0}%, Regime=${body.riskRegime || 'BALANCED'}, Window=${body.windowHeadline || 'Active'}`,
         body.customPrompt ? `Trader Question: ${body.customPrompt}` : '',
-        `Enforce strict ${lotSizeNum} lot discipline${riskUsdStr}. If Execution Readiness Gate is NO_TRADE_CLOSED or NO_TRADE_CHOP (or counter-BOS), clearly advise standing aside.`,
+        `Enforce strict ${lotSizeNum} lot discipline${riskUsdStr}. Recognize the full institutional playbook suite (ICT 2022 Sweep→MSS→FVG, PDH/PDL Sweep & Reclaim, Fakey Inside Bar, ADR Exhaustion London Close, Session VWAP Pullback, CRT, BOS/FVG, CHoCH/OB, EMA Pullback) and check for correlated-pair SMT confirmation when applicable. If Execution Readiness Gate is NO_TRADE_CLOSED / NO_TRADE_CHOP or Window mentions a Bank Holiday / High-Impact News blackout (-15m/+15m), clearly advise standing aside.`,
       ]
         .filter(Boolean)
         .join('\n');
@@ -2238,7 +2242,7 @@ async function startServer() {
         contents: prompt,
         config: {
           systemInstruction:
-            'You are an institutional FX quantitative execution desk strategist. Reply with 2 concise, crystal-clear executive sentences naming the matched strategy and Execution Readiness Gate (if blocked or wait-pullback, tell the trader not to chase market orders), the locked trend direction, exact structure-protected SL and TP1/TP2/TP3 targets, and strict lot-size risk discipline. Do not use markdown headers or bullet points.',
+            'You are an institutional FX quantitative execution desk strategist. Reply with 2 concise, crystal-clear executive sentences naming the matched strategy (ICT 2022, PDH/PDL Sweep, Fakey, ADR London Close, Session VWAP, CRT, BOS/FVG, CHoCH/OB, or EMA Pullback) and Execution Readiness Gate (if blocked, wait-pullback, Bank Holiday, or red-folder news window, tell the trader not to chase market orders), the locked trend direction, exact structure-protected SL and TP1/TP2/TP3 targets, and strict lot-size risk discipline. Do not use markdown headers or bullet points.',
           thinkingConfig: { thinkingLevel: ThinkingLevel.MEDIUM },
           abortSignal: AbortSignal.timeout(5500),
         },
@@ -2349,7 +2353,7 @@ async function startServer() {
         `Session Context: Nairobi EAT=${body.eatTimeString || 'Active'}, Window=${body.sessionWindowName || 'Global Liquidity'}, Safety=${body.overallDaySafety || 'FAVOURABLE'}`,
         `Macro Context: DXY Basket=${body.dxyPressurePct ?? 0}%, Regime=${body.riskRegime || 'BALANCED'}`,
         `${marketCount} Markets:\n${marketSummaryLines}`,
-        `Generate a sharp macro directive highlighting the highest-probability, lowest-drawdown instruments RIGHT NOW, plus a crisp 2-sentence precision execution note for each of the ${marketCount} pairs referencing their Robotic Verdict (PRIME vs SNIPER_LIMIT vs STAND_ASIDE), WinP%/ExpR, Z-Score, Pivot clearance, Sniper Limit EP vs Market EP drawdown savings, SL, TP2, and risk discipline.`,
+        `Generate a sharp macro directive highlighting the highest-probability, lowest-drawdown instruments RIGHT NOW (explicitly advising STAND ASIDE if Safety indicates a Bank Holiday or red-folder news blackout), plus a crisp 2-sentence precision execution note for each of the ${marketCount} pairs referencing their matched playbook (ICT 2022, PDH/PDL Sweep, Fakey Inside Bar, ADR Exhaustion London Close, Session VWAP, CRT, BOS/FVG, CHoCH/OB, EMA Pullback), Robotic Verdict (PRIME vs SNIPER_LIMIT vs STAND_ASIDE), WinP%/ExpR, Z-Score, Pivot clearance, Sniper Limit EP vs Market EP drawdown savings, SL, TP2, and risk discipline.`,
       ].join('\n\n');
 
       const response = await aiClient.models.generateContent({
@@ -2357,7 +2361,7 @@ async function startServer() {
         contents: prompt,
         config: {
           systemInstruction:
-            'You are the Chief Quantitative Currency Strategist at an institutional prop trading desk in Nairobi. Output strict JSON matching the schema with crisp, disciplined precision-entry guidance emphasizing minimum drawdown, Sniper Limit retracements when Z-Score or Pivot walls block chasing, and zero markdown.',
+            'You are the Chief Quantitative Currency Strategist at an institutional prop trading desk in Nairobi. Output strict JSON matching the schema with crisp, disciplined precision-entry guidance aligned with our academy playbooks (ICT 2022, PDH/PDL Sweep, Fakey, ADR London Close, Session VWAP, CRT, BOS/FVG, CHoCH/OB, EMA Pullback), flagging Bank Holiday thin liquidity and red-folder news blackouts as STAND_ASIDE, emphasizing minimum drawdown, Sniper Limit retracements when Z-Score or Pivot walls block chasing, and zero markdown.',
           thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
           responseMimeType: 'application/json',
           responseSchema: {
@@ -2470,7 +2474,7 @@ async function startServer() {
         h1Str ? `Recent H1 Candles (oldest->newest): ${h1Str}` : '',
         `${baseline.totalChecks}-Point Quantitative Pre-Flight Checks:\n${checksStr}`,
         `Baseline Quantitative Verdict: ${baseline.verdict} (${baseline.verifiedDirection}) · Grade=${baseline.roboticGrade}`,
-        `Perform an institutional quant + Smart Money audit across all M15/H1 bars, Z-Score, Floor Pivots, OTE/FVG liquidity, ADX, MACD, and BOS/CHoCH. Optionally refine numeric refinedEp, refinedSl, refinedTp1, refinedTp2 ONLY if they tighten drawdown or lock cleaner liquidity/pivot alignment while strictly respecting MT4 geometry (BUY: SL < EP < TP1 < TP2; SELL: TP2 < TP1 < EP < SL).`,
+        `Perform an institutional quant + Smart Money audit across all M15/H1 bars, Z-Score, Floor Pivots, OTE/FVG liquidity, ADX, MACD, BOS/CHoCH, and our full playbook suite (ICT 2022 Sweep→MSS→FVG, PDH/PDL Sweep & Reclaim, Fakey Inside Bar False-Break, ADR Exhaustion London Close, Session VWAP Pullback, CRT, and correlated-pair SMT context). Also penalize any Bank Holiday thin-liquidity or red-folder news blackout risk. Optionally refine numeric refinedEp, refinedSl, refinedTp1, refinedTp2 ONLY if they tighten drawdown or lock cleaner liquidity/pivot alignment while strictly respecting MT4 geometry (BUY: SL < EP < TP1 < TP2; SELL: TP2 < TP1 < EP < SL).`,
       ]
         .filter(Boolean)
         .join('\n\n');
@@ -2480,7 +2484,7 @@ async function startServer() {
         contents: prompt,
         config: {
           systemInstruction:
-            'You are a Chief Quantitative Market Structure & Institutional Execution Auditor (Smart Money Concepts: BOS/CHoCH, Liquidity Sweeps, FVG/OTE retracements, Floor Pivots, Z-Score volatility, ADX/MACD confluence). Output strict JSON matching the schema. Be ruthlessly honest: never confirm a weak/chop/counter-BOS setup. When issuing refinedEp/refinedSl/refinedTp1/refinedTp2, ensure mathematically valid MT4 order hierarchy with >= 1:1.5 R:R.',
+            'You are a Chief Quantitative Market Structure & Institutional Execution Auditor (Smart Money Concepts: ICT 2022 Sweep→MSS→FVG, PDH/PDL Sweeps, Fakey Inside Bars, ADR Exhaustion London Close, Session VWAP Pullbacks, BOS/CHoCH, CRT, Liquidity Sweeps, FVG/OTE retracements, Floor Pivots, Z-Score volatility, ADX/MACD confluence). Output strict JSON matching the schema. Be ruthlessly honest: never confirm a weak/chop/counter-BOS/holiday trap setup. When issuing refinedEp/refinedSl/refinedTp1/refinedTp2, ensure mathematically valid MT4 order hierarchy with >= 1:1.5 R:R.',
           thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
           responseMimeType: 'application/json',
           responseSchema: {
@@ -2723,7 +2727,7 @@ async function startServer() {
         '4) recommendedDirection (BUY or SELL aligning strictly with visible market structure)',
         '5) detectedPrice (exact highlighted live close/bid price visible on the right price axis, or 0 if illegible)',
         '6) detectedKeyLevel (major visible swing high/resistance for SELL or swing low/support for BUY, or 0 if unclear)',
-        '7) detectedPattern (e.g. Bearish BOS / Tower Top, Bullish Engulfing / Value Zone Pullback)',
+        '7) detectedPattern (exact structure or playbook seen, e.g. ICT 2022 Sweep->MSS->FVG, PDH/PDL Sweep & Reclaim, Fakey Inside Bar, CRT Purge, Bearish BOS / Tower Top, VWAP Pullback, or Bullish Engulfing / 20 EMA Bounce)',
         '8) rsiEstimate (estimated RSI 20-80 based on candle extension or visible oscillator)',
         '9) aiSummary (2 clear, decisive institutional sentences summarizing structure, trend, and EP/SL/TP guidance)',
         '10) invalidationWarning (exact structural invalidation trigger)',

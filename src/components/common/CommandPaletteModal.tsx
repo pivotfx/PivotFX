@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { CurrencyPair, PageTab } from '../../types';
 import { PILLARS_MASTERCLASS_DATA } from '../../data/pillarsMasterclassData';
+import { VISUAL_CONCEPT_ATLAS, PILLAR_VISUAL_CONFIG } from '../../data/academyVisualAtlas';
 import { MarketScanData, getUpcomingEconomicEvents, globalLiveStream } from '../../utils/liveMarketEngine';
 import { formatTimeInUserTz } from '../../utils/timezonePreference';
 import {
@@ -17,7 +18,11 @@ import {
   Search,
   TrendingDown,
   TrendingUp,
-  X
+  X,
+  CandlestickChart,
+  ShieldCheck,
+  Printer,
+  Layers
 } from 'lucide-react';
 
 interface CommandPaletteModalProps {
@@ -30,7 +35,7 @@ interface CommandPaletteModalProps {
 
 interface PaletteEntry {
   id: string;
-  group: 'Live Markets' | 'Execution Tools' | 'Academy Pillars' | 'Upcoming News' | 'Lessons';
+  group: 'Live Markets' | 'Execution Tools' | 'Visual Concept Cards' | 'Academy Pillars' | 'Upcoming News' | 'Lessons';
   title: string;
   subtitle: string;
   searchKeywords: string;
@@ -58,8 +63,14 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
     setQuery('');
     setActiveIndex(0);
     setMarkets(globalLiveStream.getState().markets);
+    let lastPush = Date.now();
     const unsub = globalLiveStream.subscribe((state) => {
-      setMarkets(state.markets);
+      if (document.hidden) return;
+      const now = Date.now();
+      if (now - lastPush >= 2000) {
+        lastPush = now;
+        setMarkets(state.markets);
+      }
     });
     const timer = setTimeout(() => {
       inputRef.current?.focus();
@@ -149,6 +160,106 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
           globalLiveStream.requestOpenScannerView('advisor');
         }
       },
+      {
+        id: 'tool-replay',
+        group: 'Execution Tools',
+        title: 'Bar-by-Bar Practice Trade Simulator',
+        subtitle: 'Execute historical-style setups candle by candle and reveal R-multiple outcomes',
+        searchKeywords: 'practice replay simulator backtest bar by bar buy sell skip r multiple',
+        icon: <CandlestickChart className="w-4 h-4 text-[#D4AF37]" />,
+        onExecute: () => {
+          onClose();
+          window.dispatchEvent(new Event('pivotfx:open-replay'));
+        }
+      },
+      {
+        id: 'tool-checklist',
+        group: 'Execution Tools',
+        title: '6-Point Pre-Trade Checklist Gate',
+        subtitle: 'Verify bias, live news/holidays, 1:2+ R:R & sizing before copying MT5/FXPesa ticket',
+        searchKeywords: 'checklist gate pre trade go no go ticket risk rr mt5 fxpesa',
+        icon: <ShieldCheck className="w-4 h-4 text-[#00C261]" />,
+        onExecute: () => {
+          onClose();
+          window.dispatchEvent(new Event('pivotfx:open-checklist'));
+        }
+      },
+      {
+        id: 'tool-cheatsheet',
+        group: 'Execution Tools',
+        title: '1-Page Strategy & EAT Killzone Cheat Sheet (Print / PDF)',
+        subtitle: 'Printable field guide: 4 core setups, Nairobi EAT times, news/holiday rules & sizing',
+        searchKeywords: 'cheat sheet print pdf guide eat killzone summary reference',
+        icon: <Printer className="w-4 h-4 text-[#F3D36B]" />,
+        onExecute: () => {
+          onClose();
+          window.dispatchEvent(new Event('pivotfx:open-cheatsheet'));
+        }
+      },
+      {
+        id: 'tool-matcher',
+        group: 'Execution Tools',
+        title: 'Which Strategy Fits Today? Matcher',
+        subtitle: 'Pick session, market mood & time available to narrow all 14 playbooks',
+        searchKeywords: 'matcher strategy fits today session filter recommend',
+        icon: <Compass className="w-4 h-4 text-[#D4AF37]" />,
+        onExecute: () => {
+          onClose();
+          window.dispatchEvent(
+            new CustomEvent('pivotfx:open-workstation-section', {
+              detail: { pillarId: '/strategy-vault', sectionId: 'strategy-fit-matcher' },
+            })
+          );
+        }
+      },
+      {
+        id: 'tool-flashcards',
+        group: 'Execution Tools',
+        title: '60-Second Term Flashcards',
+        subtitle: 'Spaced-repetition flip drills covering BOS, CHoCH, FVG, SMT, Fakey & risk math',
+        searchKeywords: 'flashcards quiz memory drill flip spaced repetition terms',
+        icon: <BookOpen className="w-4 h-4 text-[#00C261]" />,
+        onExecute: () => {
+          onClose();
+          window.dispatchEvent(
+            new CustomEvent('pivotfx:open-workstation-section', {
+              detail: { pillarId: '/fx-academy', sectionId: 'term-flashcards-deck' },
+            })
+          );
+        }
+      },
+      {
+        id: 'tool-ruin',
+        group: 'Execution Tools',
+        title: 'Losing-Streak & Risk-of-Ruin Simulator',
+        subtitle: '50-trade random simulation + 200-trial drawdown risk calculator',
+        searchKeywords: 'risk of ruin losing streak monte carlo drawdown simulator',
+        icon: <BarChart3 className="w-4 h-4 text-cyan-300" />,
+        onExecute: () => {
+          onClose();
+          window.dispatchEvent(
+            new CustomEvent('pivotfx:open-workstation-section', {
+              detail: { pillarId: '/risk-management', sectionId: 'risk-of-ruin-simulator' },
+            })
+          );
+        }
+      },
+      {
+        id: 'tool-dailyplan',
+        group: 'Execution Tools',
+        title: 'Daily Trading Plan & Discipline Streak',
+        subtitle: 'Morning bias, focus pairs, max trades & evening rule grade saved by date',
+        searchKeywords: 'daily plan morning evening review discipline streak routine',
+        icon: <ClipboardList className="w-4 h-4 text-[#D4AF37]" />,
+        onExecute: () => {
+          onClose();
+          window.dispatchEvent(
+            new CustomEvent('pivotfx:open-workstation-section', {
+              detail: { pillarId: '/growth-lab', sectionId: 'daily-trading-plan-card' },
+            })
+          );
+        }
+      },
       ...(onOpenBackup
         ? [
             {
@@ -166,6 +277,36 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
           ]
         : [])
     ];
+
+    const visualCardItems: PaletteEntry[] = VISUAL_CONCEPT_ATLAS.map((card) => {
+      const ownerPillar =
+        Object.entries(PILLAR_VISUAL_CONFIG).find(([, cfg]) => cfg.cardIds.includes(card.id))?.[0] ||
+        '/fx-academy';
+      return {
+        id: `vcard-${card.id}`,
+        group: 'Visual Concept Cards' as const,
+        title: `${card.code} — ${card.title}`,
+        subtitle: `${card.category} · ${card.tagline}`,
+        searchKeywords: `${card.id} ${card.code} ${card.title} ${card.tagline} ${card.category} ${card.difficulty} ${card.matchKeywords.join(' ')} ${card.whenAndWhere.timeframes}`.toLowerCase(),
+        badgeText: card.whenAndWhere.timeframes,
+        rightMetricTone: 'NEUTRAL',
+        icon: <Layers className="w-4 h-4 text-[#D4AF37]" />,
+        onExecute: () => {
+          try {
+            window.sessionStorage.setItem('pivotfx_pending_visual_card', card.id);
+          } catch {
+            // ignore storage errors
+          }
+          onSelectTab(ownerPillar as PageTab);
+          window.dispatchEvent(
+            new CustomEvent('pivotfx:open-visual-card', {
+              detail: { cardId: card.id, pillarId: ownerPillar },
+            })
+          );
+          onClose();
+        }
+      };
+    });
 
     const pillarItems: PaletteEntry[] = [
       {
@@ -236,9 +377,9 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
         )
       : [];
 
-    const all = [...marketItems, ...toolItems, ...pillarItems, ...newsItems, ...lessonItems];
+    const all = [...toolItems, ...visualCardItems, ...marketItems, ...pillarItems, ...newsItems, ...lessonItems];
     if (!q) {
-      return [...marketItems.slice(0, 6), ...toolItems, ...pillarItems];
+      return [...toolItems.slice(0, 5), ...visualCardItems.slice(0, 4), ...marketItems.slice(0, 4), ...pillarItems];
     }
     return all
       .filter(
@@ -247,7 +388,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
           item.subtitle.toLowerCase().includes(q) ||
           item.searchKeywords.includes(q)
       )
-      .slice(0, 30);
+      .slice(0, 32);
   }, [markets, query, onClose, onOpenPair, onSelectTab, onOpenBackup]);
 
   useEffect(() => {
@@ -297,7 +438,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search markets, lessons, news, Pillar 01–10, Camera OCR, or Backup..."
+            placeholder="Search BOS, FVG, IFVG, Replay, Checklist, Cheat Sheet, lessons, markets..."
             className="flex-1 bg-transparent text-sm text-white placeholder:text-slate-500 outline-none"
           />
           <button

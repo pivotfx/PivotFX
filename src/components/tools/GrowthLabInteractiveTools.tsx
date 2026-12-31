@@ -19,8 +19,22 @@ import {
   Percent,
   BarChart3,
   RefreshCw,
-  ClipboardList
+  ClipboardList,
+  Download
 } from 'lucide-react';
+import { JournalEdgeAnalytics } from './JournalEdgeAnalytics';
+import { DailyTradingPlanCard } from './DailyTradingPlanCard';
+
+const MISTAKE_TAGS = [
+  'Clean Execution',
+  'FOMO Chase',
+  'Revenge Trade',
+  'Early Exit',
+  'Widened SL',
+  'News Gamble',
+  'Impatience / Chop',
+  'Holiday Thin Volume',
+];
 
 const INITIAL_DEMO_TRADES: JournalTrade[] = [
   {
@@ -136,7 +150,7 @@ export const GrowthLabInteractiveTools: React.FC = () => {
       lotSize,
       entryPrice,
       exitPrice,
-      pnlUsd: status === 'LOST' ? -Math.abs(pnlUsd) : Math.abs(pnlUsd),
+      pnlUsd: status === 'OPEN' ? 0 : status === 'LOST' ? -Math.abs(pnlUsd) : Math.abs(pnlUsd),
       status,
       setupName,
       mistakeTag,
@@ -151,11 +165,35 @@ export const GrowthLabInteractiveTools: React.FC = () => {
     setTrades(trades.filter((t) => t.id !== id));
   };
 
+  const handleUpdateMistakeTag = (id: string, nextTag: string) => {
+    setTrades(trades.map((t) => (t.id === id ? { ...t, mistakeTag: nextTag } : t)));
+  };
+
+  const handleExportCsv = () => {
+    const headers = 'ID,Timestamp,Pair,Type,Lots,Entry,Exit,PnLUSD,Status,Setup,MistakeTag,Notes\n';
+    const rows = trades
+      .map(
+        (t) =>
+          `"${t.id}","${t.timestamp}","${t.pair}","${t.type}",${t.lotSize ?? 0.01},${t.entryPrice},${t.exitPrice ?? ''},${t.pnlUsd ?? 0},"${t.status}","${(t.setupName || '').replace(/"/g, '""')}","${(t.mistakeTag || '').replace(/"/g, '""')}","${(t.notes || '').replace(/"/g, '""')}"`
+      )
+      .join('\n');
+    const blob = new Blob([headers + rows], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `pivotfx-growth-journal-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
   // Performance calculations
   const totalTrades = trades.length;
   const winningTrades = trades.filter((t) => t.status === 'WON');
   const losingTrades = trades.filter((t) => t.status === 'LOST');
-  const winRate = totalTrades > 0 ? Math.round((winningTrades.length / totalTrades) * 100) : 0;
+  const closedCount = winningTrades.length + losingTrades.length;
+  const winRate = closedCount > 0 ? Math.round((winningTrades.length / closedCount) * 100) : 0;
   const netPnL = trades.reduce((acc, t) => acc + (t.pnlUsd || 0), 0);
   const grossProfit = winningTrades.reduce((acc, t) => acc + (t.pnlUsd || 0), 0);
   const grossLoss = Math.abs(losingTrades.reduce((acc, t) => acc + (t.pnlUsd || 0), 0));
@@ -466,7 +504,18 @@ export const GrowthLabInteractiveTools: React.FC = () => {
               </div>
             </div>
 
-            <div className="flex flex-col sm:flex-row items-center gap-3">
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+              <select
+                value={mistakeTag}
+                onChange={(e) => setMistakeTag(e.target.value)}
+                aria-label="Mistake or discipline tag"
+                className="sm:w-48 p-2.5 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white font-mono outline-none focus:border-[#D4AF37]"
+              >
+                {MISTAKE_TAGS.map((tag) => (
+                  <option key={tag} value={tag}>{tag}</option>
+                ))}
+              </select>
+
               <input
                 type="text"
                 placeholder="Trade notes & takeaway..."
@@ -481,6 +530,15 @@ export const GrowthLabInteractiveTools: React.FC = () => {
               >
                 + Record Trade
               </button>
+
+              <button
+                type="button"
+                onClick={handleExportCsv}
+                className="w-full sm:w-auto px-3.5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-mono font-bold inline-flex items-center justify-center gap-1.5 shrink-0"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>CSV</span>
+              </button>
             </div>
           </form>
 
@@ -493,6 +551,7 @@ export const GrowthLabInteractiveTools: React.FC = () => {
                   <th className="p-3">Pair & Type</th>
                   <th className="p-3">Lots</th>
                   <th className="p-3">Setup Strategy</th>
+                  <th className="p-3">Habit / Mistake</th>
                   <th className="p-3">PnL ($)</th>
                   <th className="p-3">Status</th>
                   <th className="p-3">Notes</th>
@@ -511,6 +570,18 @@ export const GrowthLabInteractiveTools: React.FC = () => {
                     </td>
                     <td className="p-3 text-slate-300">{t.lotSize}</td>
                     <td className="p-3 text-[#D4AF37]">{t.setupName}</td>
+                    <td className="p-3">
+                      <select
+                        value={t.mistakeTag || 'Clean Execution'}
+                        onChange={(e) => handleUpdateMistakeTag(t.id, e.target.value)}
+                        aria-label={`Mistake tag for ${t.pair}`}
+                        className="px-2 py-1 rounded-lg bg-slate-950 border border-slate-800 text-[11px] text-slate-200 font-mono outline-none focus:border-[#D4AF37]"
+                      >
+                        {MISTAKE_TAGS.map((tag) => (
+                          <option key={tag} value={tag}>{tag}</option>
+                        ))}
+                      </select>
+                    </td>
                     <td className="p-3 font-bold">
                       <span className={(t.pnlUsd ?? 0) >= 0 ? 'text-emerald-400' : 'text-red-400'}>
                         {(t.pnlUsd ?? 0) >= 0 ? `+$${(t.pnlUsd ?? 0).toFixed(2)}` : `-$${Math.abs(t.pnlUsd ?? 0).toFixed(2)}`}
@@ -579,6 +650,8 @@ export const GrowthLabInteractiveTools: React.FC = () => {
                 : 'Focus on eliminating low RRR trades. Ensure every winning trade produces at least 2.5x your $2.00 risk cap.'}
             </p>
           </div>
+
+          <JournalEdgeAnalytics trades={trades} />
         </div>
       )}
 
@@ -775,6 +848,8 @@ export const GrowthLabInteractiveTools: React.FC = () => {
           </div>
         </div>
       )}
+
+      <DailyTradingPlanCard />
     </div>
   );
 };

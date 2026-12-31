@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { getSharedAudioContext } from '../../utils/audioContext';
 import { CurrencyPair, Timeframe, ScannerAnalysisResult, BrokerId } from '../../types';
 import { TradingViewEmbedWidget } from './TradingViewEmbedWidget';
 import { MultiMarketRadarEngine } from './MultiMarketRadarEngine';
@@ -286,11 +287,45 @@ export const ScannerInteractiveTools: React.FC<ScannerInteractiveToolsProps> = (
   useEffect(() => {
     const tickId = window.setInterval(() => {
       if (!document.hidden) setEatClockTick((t) => (t + 1) % 86400);
-    }, 1000);
+    }, 15000);
     if (initialStreamState.selectedPair) {
       void globalLiveStream.fetchSuperAiNoteForPair(initialStreamState.selectedPair, 'M15', true);
     }
+    let lastMarketsPush = 0;
+    let prevSig = {
+      selectedPair: initialStreamState.selectedPair,
+      superAiAutoEnabled: initialStreamState.superAiAutoEnabled,
+      superAiNotes: initialStreamState.superAiNotes,
+      deepAudits: initialStreamState.deepAudits,
+      isDeepVerifyingPair: initialStreamState.isDeepVerifyingPair,
+      activeBroker: initialStreamState.activeBroker,
+      activeOrders: initialStreamState.activeOrders,
+      pendingLimits: initialStreamState.pendingLimits,
+    };
     const unsubscribe = globalLiveStream.subscribe((streamState) => {
+      if (document.hidden) return;
+      const urgentChange =
+        streamState.selectedPair !== prevSig.selectedPair ||
+        streamState.superAiAutoEnabled !== prevSig.superAiAutoEnabled ||
+        streamState.superAiNotes !== prevSig.superAiNotes ||
+        streamState.deepAudits !== prevSig.deepAudits ||
+        streamState.isDeepVerifyingPair !== prevSig.isDeepVerifyingPair ||
+        streamState.activeBroker !== prevSig.activeBroker ||
+        streamState.activeOrders !== prevSig.activeOrders ||
+        streamState.pendingLimits !== prevSig.pendingLimits;
+      const now = Date.now();
+      if (!urgentChange && now - lastMarketsPush < 2000) return;
+      lastMarketsPush = now;
+      prevSig = {
+        selectedPair: streamState.selectedPair,
+        superAiAutoEnabled: streamState.superAiAutoEnabled,
+        superAiNotes: streamState.superAiNotes,
+        deepAudits: streamState.deepAudits,
+        isDeepVerifyingPair: streamState.isDeepVerifyingPair,
+        activeBroker: streamState.activeBroker,
+        activeOrders: streamState.activeOrders,
+        pendingLimits: streamState.pendingLimits,
+      };
       setLiveMarkets(streamState.markets);
       setFeedSyncedAt(streamState.syncedAt);
       setSuperAiAuto(streamState.superAiAutoEnabled);
@@ -1684,7 +1719,8 @@ InpMagicNumber=777129
   // Audio helper
   const playAudioBeep = (freq: number, duration: number) => {
     try {
-      const audioCtx = new (window.AudioContext || (window as any).webkitAudioContext)();
+      const audioCtx = getSharedAudioContext();
+      if (!audioCtx) return;
       const osc = audioCtx.createOscillator();
       const gain = audioCtx.createGain();
       osc.type = 'sine';

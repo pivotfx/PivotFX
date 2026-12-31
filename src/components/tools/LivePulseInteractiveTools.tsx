@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { getSharedAudioContext } from '../../utils/audioContext';
 import { CurrencyPair } from '../../types';
 import {
   MarketScanData,
@@ -79,16 +80,23 @@ export const LivePulseInteractiveTools: React.FC = () => {
   const [savedNotice, setSavedNotice] = useState<boolean>(false);
 
   useEffect(() => {
+    let lastPush = 0;
     const unsubscribe = globalLiveStream.subscribe((state) => {
-      setLiveMarkets(state.markets);
-      setSuperAiNotes(state.superAiNotes);
+      if (document.hidden) return;
+      const now = Date.now();
+      if (now - lastPush >= 3000) {
+        lastPush = now;
+        setLiveMarkets(state.markets);
+        setSuperAiNotes(state.superAiNotes);
+      }
     });
     return () => unsubscribe();
   }, []);
 
-  // Auto-sync bias fields whenever selected focus pair or live stream updates
+  // Auto-sync bias fields only when the selected focus pair changes so manual edits aren't overwritten every tick
   useEffect(() => {
-    const match = liveMarkets.find((m) => m.pair === biasPair);
+    const marketsSnapshot = globalLiveStream.getState().markets;
+    const match = marketsSnapshot.find((m) => m.pair === biasPair);
     if (!match) return;
     const isBull = match.h1TrendDirection === 'UPTREND';
     setHtfTrend(isBull ? 'bullish' : 'bearish');
@@ -99,18 +107,19 @@ export const LivePulseInteractiveTools: React.FC = () => {
     setInvalidationFloor((isBull ? match.price - stopDelta : match.price + stopDelta).toFixed(dec));
 
     const pctMap: Partial<Record<CurrencyPair, number>> = {};
-    liveMarkets.forEach((m) => {
+    marketsSnapshot.forEach((m) => {
       pctMap[m.pair] = m.change24hPct;
     });
     const macro = getCurrentMacroContext(pctMap);
     if (macro.dxyPressurePct > 0.15) setDxyState('bullish_breakout');
     else if (macro.dxyPressurePct < -0.15) setDxyState('bearish_rejection');
     else setDxyState('neutral_chop');
-  }, [biasPair, liveMarkets]);
+  }, [biasPair]);
 
   const playSessionChime = (tone: number = 659) => {
     try {
-      const audioCtx = new (window.AudioContext || (window as any).webkitAudioContext)();
+      const audioCtx = getSharedAudioContext();
+      if (!audioCtx) return;
       const osc = audioCtx.createOscillator();
       const gain = audioCtx.createGain();
       osc.type = 'sine';

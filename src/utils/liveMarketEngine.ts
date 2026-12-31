@@ -504,6 +504,95 @@ export function getTradingViewExternalUrl(pair: CurrencyPair, tf: Timeframe = 'M
   return `https://www.tradingview.com/chart/?symbol=${encodeURIComponent(symbol)}&interval=${encodeURIComponent(interval)}`;
 }
 
+function detectAdvancedPriceActionSignals(params: {
+  candles?: OhlcCandle[];
+  h1Candles?: OhlcCandle[];
+  direction: 'BUY' | 'SELL';
+  price: number;
+  atrPips: number;
+  pipMultiplier: number;
+}): {
+  hasFakeyPattern: boolean;
+  hasPdhPdlSweep: boolean;
+  pdhPdlLevel: number | null;
+  adrUsedPct: number | null;
+  nearSessionVwap: boolean;
+  sessionVwapProxy: number | null;
+} {
+  const { candles, h1Candles, direction, price, atrPips, pipMultiplier } = params;
+  const isBuy = direction === 'BUY';
+
+  // 1) Fakey Pattern (Mother Bar -> Inside Bar -> False Breakout Reclaim) on last 3 closed candles
+  let hasFakeyPattern = false;
+  if (candles && candles.length >= 5) {
+    const m = candles[candles.length - 4];
+    const ib = candles[candles.length - 3];
+    const fk = candles[candles.length - 2];
+    const isInside = ib.high <= m.high && ib.low >= m.low && m.high > m.low;
+    if (isInside) {
+      hasFakeyPattern = isBuy
+        ? fk.low < m.low && fk.close > m.low
+        : fk.high > m.high && fk.close < m.high;
+    }
+  }
+
+  // 2) PDH / PDL Sweep & Reclaim + ADR usage % from H1 bars
+  let hasPdhPdlSweep = false;
+  let pdhPdlLevel: number | null = null;
+  let adrUsedPct: number | null = null;
+  const h1 = h1Candles && h1Candles.length >= 36 ? h1Candles : candles && candles.length >= 36 ? candles : null;
+  if (h1 && h1.length >= 36) {
+    const priorSlice = h1.slice(-48, -24).length >= 16 ? h1.slice(-48, -24) : h1.slice(0, -24);
+    const todaySlice = h1.slice(-24);
+    const pdh = Math.max(...priorSlice.map((b) => b.high));
+    const pdl = Math.min(...priorSlice.map((b) => b.low));
+    const priorRange = pdh - pdl;
+    const todayHigh = Math.max(...todaySlice.map((b) => b.high));
+    const todayLow = Math.min(...todaySlice.map((b) => b.low));
+    const todayRange = todayHigh - todayLow;
+
+    if (priorRange > 0) {
+      adrUsedPct = Math.round((todayRange / priorRange) * 100);
+    }
+
+    const recent = todaySlice.slice(-4);
+    if (isBuy && recent.some((b) => b.low < pdl) && price > pdl) {
+      hasPdhPdlSweep = true;
+      pdhPdlLevel = pdl;
+    } else if (!isBuy && recent.some((b) => b.high > pdh) && price < pdh) {
+      hasPdhPdlSweep = true;
+      pdhPdlLevel = pdh;
+    }
+  }
+
+  // 3) Range-weighted Typical Price Fair-Value Proxy (rolling 16-bar session VWAP substitute)
+  let nearSessionVwap = false;
+  let sessionVwapProxy: number | null = null;
+  const vBars = candles && candles.length >= 18 ? candles.slice(-17, -1) : null;
+  if (vBars && pipMultiplier > 0) {
+    let num = 0;
+    let den = 0;
+    for (const b of vBars) {
+      const typical = (b.high + b.low + b.close) / 3;
+      const weight = Math.max(pipMultiplier, b.high - b.low);
+      num += typical * weight;
+      den += weight;
+    }
+    if (den > 0) {
+      sessionVwapProxy = num / den;
+      const firstHalf = vBars.slice(0, 8);
+      const secondHalf = vBars.slice(8);
+      const avgFirst = firstHalf.reduce((s, b) => s + b.close, 0) / firstHalf.length;
+      const avgSecond = secondHalf.reduce((s, b) => s + b.close, 0) / secondHalf.length;
+      const slopeAligned = isBuy ? avgSecond > avgFirst : avgSecond < avgFirst;
+      const distPips = Math.abs(price - sessionVwapProxy) / pipMultiplier;
+      nearSessionVwap = slopeAligned && distPips <= Math.max(4, atrPips * 0.45);
+    }
+  }
+
+  return { hasFakeyPattern, hasPdhPdlSweep, pdhPdlLevel, adrUsedPct, nearSessionVwap, sessionVwapProxy };
+}
+
 export function selectOptimalTradingStrategy(params: {
   pair: CurrencyPair;
   direction: 'BUY' | 'SELL';
@@ -517,6 +606,11 @@ export function selectOptimalTradingStrategy(params: {
   trendMatchesSide: boolean;
   hasCrtPurge?: boolean;
   hasAlignedFvgOrOb?: boolean;
+  hasFakeyPattern?: boolean;
+  hasPdhPdlSweep?: boolean;
+  pdhPdlLevel?: number | null;
+  adrUsedPct?: number | null;
+  nearSessionVwap?: boolean;
 }): {
   name: string;
   winRateLabel: string;
@@ -534,13 +628,64 @@ export function selectOptimalTradingStrategy(params: {
     bosAnalysis,
     trendMatchesSide,
     hasCrtPurge,
-    hasAlignedFvgOrOb
+    hasAlignedFvgOrOb,
+    hasFakeyPattern,
+    hasPdhPdlSweep,
+    pdhPdlLevel,
+    adrUsedPct,
+    nearSessionVwap
   } = params;
   const isCrypto = pair === 'BTC/USD' || pair === 'ETH/USD';
   const isGold = pair === 'XAU/USD';
+  const isIndex = pair === 'NAS100' || pair === 'US30' || pair === 'GER40';
   const isLondonWindow = eatHour >= 9 && eatHour <= 13;
   const isNyWindow = eatHour >= 15 && eatHour <= 19;
+  const isLondonCloseWindow = eatHour >= 18 && eatHour <= 21;
   const isAsianWindow = eatHour >= 2 && eatHour <= 8;
+
+  // 1) ICT 2022 Model (Sweep / CHoCH -> MSS -> FVG Retest)
+  if (bosAnalysis?.chochDetected && hasAlignedFvgOrOb && !isExtendedZone) {
+    return {
+      name: 'ICT 2022 Model (Sweep → MSS → FVG)',
+      winRateLabel: 'High-Precision Model',
+      rationale: `${pair} shifted structure (MSS/CHoCH near ${bosAnalysis.bosTriggerLevel}) with an aligned Fair Value Gap / Order Block for a patient ${direction} retest.`
+    };
+  }
+
+  // 2) PDH / PDL Liquidity Sweep & Reclaim
+  if (hasPdhPdlSweep && !isExtendedZone) {
+    const levelLabel = direction === 'BUY' ? 'PDL' : 'PDH';
+    return {
+      name: 'PDH / PDL Sweep & Reclaim',
+      winRateLabel: 'Institutional Liquidity Model',
+      rationale: `${pair} swept prior-day ${levelLabel}${pdhPdlLevel ? ` (${pdhPdlLevel})` : ''} stops and reclaimed back inside — execute ${direction} only after confirming candle close with SL past the sweep wick.`
+    };
+  }
+
+  // 3) Fakey Pattern (Mother Bar -> Inside Bar -> False Breakout)
+  if (hasFakeyPattern && !isExtendedZone) {
+    return {
+      name: 'Fakey Pattern (Inside Bar False-Break)',
+      winRateLabel: 'Swing Trap Model',
+      rationale: `${pair} trapped breakout traders past the Mother Bar + Inside Bar coil and snapped back inside for a clean ${direction} reversal.`
+    };
+  }
+
+  // 4) ADR Exhaustion / London Close Fade (calm non-news window)
+  if (
+    !isCrypto &&
+    isLondonCloseWindow &&
+    adrUsedPct !== null &&
+    adrUsedPct !== undefined &&
+    adrUsedPct >= 95 &&
+    ((direction === 'SELL' && rsi >= 60) || (direction === 'BUY' && rsi <= 40))
+  ) {
+    return {
+      name: 'ADR Exhaustion / London Close Fade',
+      winRateLabel: 'Mean-Reversion Model',
+      rationale: `${pair} reached ~${adrUsedPct}% of its prior-day range during London Close (${eatHour}:00 EAT) with stretched RSI (${rsi.toFixed(0)}) — watch for profit-taking ${direction} unwind.`
+    };
+  }
 
   if (hasCrtPurge && trendMatchesSide && !isExtendedZone) {
     return {
@@ -571,6 +716,15 @@ export function selectOptimalTradingStrategy(params: {
         : 'BOS/CHoCH 12-Factor Trend Continuation',
       winRateLabel: '78% Historical Edge',
       rationale: `${pair} confirmed ${bosAnalysis.bosDirection.replace('_', ' ')} while holding EMA 20/50 alignment and non-extended pullback room.`
+    };
+  }
+
+  // 5) Session VWAP / Rolling Fair-Value Pullback
+  if (nearSessionVwap && trendMatchesSide && !isExtendedZone && (isGold || isIndex || isCrypto || isNyWindow || isLondonWindow)) {
+    return {
+      name: 'Session VWAP Value Pullback',
+      winRateLabel: 'Trend Value Model',
+      rationale: `${pair} pulled back calmly into its sloping session fair-value zone aligned with EMA 20/50 ${direction} flow — avoid chasing away from value.`
     };
   }
 
@@ -5946,6 +6100,14 @@ export function computeRealChartTradeParams(p: {
   }
 
   const tvSymbol = getTradingViewSymbol(p.targetPair);
+  const advSignals = detectAdvancedPriceActionSignals({
+    candles: p.candles,
+    h1Candles: p.h1Candles,
+    direction: isBuy ? 'BUY' : 'SELL',
+    price: anchoredEntry,
+    atrPips: effectiveAtr,
+    pipMultiplier
+  });
   const strategyMatch = selectOptimalTradingStrategy({
     pair: p.targetPair,
     direction: isBuy ? 'BUY' : 'SELL',
@@ -5958,7 +6120,12 @@ export function computeRealChartTradeParams(p: {
     bosAnalysis: p.bosAnalysis,
     trendMatchesSide,
     hasCrtPurge: allFactorEval.hasCrtPurge,
-    hasAlignedFvgOrOb: allFactorEval.hasAlignedFvgOrOb
+    hasAlignedFvgOrOb: allFactorEval.hasAlignedFvgOrOb,
+    hasFakeyPattern: advSignals.hasFakeyPattern,
+    hasPdhPdlSweep: advSignals.hasPdhPdlSweep,
+    pdhPdlLevel: advSignals.pdhPdlLevel,
+    adrUsedPct: advSignals.adrUsedPct,
+    nearSessionVwap: advSignals.nearSessionVwap
   });
 
   const preflightChecks = buildZeroMistakeChecklist({

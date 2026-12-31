@@ -82,7 +82,18 @@ export const TradingViewEmbedWidget: React.FC<TradingViewEmbedWidgetProps> = ({
   const [copiedTvUrl, setCopiedTvUrl] = useState(false);
 
   useEffect(() => {
-    const unsub = globalLiveStream.subscribe((next) => setStreamState(next));
+    let lastPush = 0;
+    let prevLocked = globalLiveStream.getState().lockedPairs;
+    const unsub = globalLiveStream.subscribe((next) => {
+      if (document.hidden) return;
+      const lockedChanged = next.lockedPairs !== prevLocked;
+      prevLocked = next.lockedPairs;
+      const now = Date.now();
+      if (lockedChanged || now - lastPush >= 2500) {
+        lastPush = now;
+        setStreamState(next);
+      }
+    });
     const unsubRisk = positionRiskStore.subscribe((nextCfg) => setRiskConfig(nextCfg));
     return () => {
       unsub();

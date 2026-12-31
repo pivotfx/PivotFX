@@ -12,6 +12,7 @@ import { ErrorBoundary } from './components/common/ErrorBoundary';
 import { LandingPage } from './pages/LandingPage';
 import { GlobalNewsAlertWatcher } from './components/common/GlobalNewsAlertWatcher';
 import { OfflineIndicator } from './components/common/OfflineIndicator';
+import { getSharedAudioContext } from './utils/audioContext';
 import { BellRing, ArrowUpRight, X, Home, Scan, Newspaper, Target, ShieldCheck } from 'lucide-react';
 
 const PillarMasterclassPage = lazy(() =>
@@ -25,6 +26,9 @@ const CommandPaletteModal = lazy(() =>
 );
 const BackupDataModal = lazy(() =>
   import('./components/common/BackupDataModal').then((m) => ({ default: m.BackupDataModal }))
+);
+const PrintableCheatSheetModal = lazy(() =>
+  import('./components/common/PrintableCheatSheetModal').then((m) => ({ default: m.PrintableCheatSheetModal }))
 );
 
 const DEFAULT_DOCUMENT_TITLE = 'PivotFx — Prop Firm & Forex Academy | Zero to Funded Trader';
@@ -46,6 +50,7 @@ export default function App() {
   const [showLogoModal, setShowLogoModal] = useState(false);
   const [showCommandPalette, setShowCommandPalette] = useState(false);
   const [showBackupModal, setShowBackupModal] = useState(false);
+  const [showCheatSheet, setShowCheatSheet] = useState(false);
   const [triggeredAlertToast, setTriggeredAlertToast] = useState<PriceAlertRule | null>(null);
   const [focusedPairOpen, setFocusedPairOpen] = useState(false);
   const [killSwitchUntil, setKillSwitchUntil] = useState<number | null>(() => {
@@ -61,7 +66,8 @@ export default function App() {
 
   const playClickSound = () => {
     try {
-      const audioCtx = new (window.AudioContext || (window as any).webkitAudioContext)();
+      const audioCtx = getSharedAudioContext();
+      if (!audioCtx) return;
       const osc = audioCtx.createOscillator();
       const gain = audioCtx.createGain();
       osc.type = 'sine';
@@ -158,22 +164,83 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    const handleOpenScannerView = () => {
-      playClickSound();
-      setActiveTab('/ai-scanner');
-      window.history.pushState(null, '', '#/ai-scanner');
-      setTimeout(() => {
-        const el = document.getElementById('scanner-tools');
-        if (el) {
-          el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        } else {
-          window.scrollTo({ top: 0, behavior: 'smooth' });
-        }
-      }, 120);
+    let scrollTimer: number | null = null;
+    const scrollToSectionWhenReady = (sectionId: string, attemptsLeft = 25) => {
+      if (scrollTimer !== null) {
+        window.clearTimeout(scrollTimer);
+        scrollTimer = null;
+      }
+      const el = document.getElementById(sectionId);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        return;
+      }
+      if (attemptsLeft > 0) {
+        scrollTimer = window.setTimeout(() => {
+          scrollToSectionWhenReady(sectionId, attemptsLeft - 1);
+        }, 80);
+      }
     };
+
+    const navigateToWorkstationSection = (pillarId: PageTab, sectionId: string) => {
+      playClickSound();
+      try {
+        window.sessionStorage.setItem('pivotfx_pending_workstation_section', JSON.stringify({ pillarId, sectionId }));
+      } catch {
+        // ignore storage errors
+      }
+      setActiveTab(pillarId);
+      window.history.pushState(null, '', `#/${pillarId.replace(/^\//, '')}`);
+      window.dispatchEvent(
+        new CustomEvent('pivotfx:open-workstation-section', {
+          detail: { pillarId, sectionId },
+        })
+      );
+      window.setTimeout(() => scrollToSectionWhenReady(sectionId), 60);
+    };
+
+    const handleOpenScannerView = () => {
+      navigateToWorkstationSection('/ai-scanner', 'scanner-tools');
+    };
+    const handleOpenCheatSheet = () => setShowCheatSheet(true);
+    const handleOpenReplay = () => {
+      navigateToWorkstationSection('/chart-mastery', 'practice-replay-simulator');
+    };
+    const handleOpenChecklist = () => {
+      navigateToWorkstationSection('/risk-management', 'pre-trade-checklist-gate');
+    };
+    const handleOpenWorkstationSection = (e: Event) => {
+      const detail = (e as CustomEvent<{ pillarId: PageTab; sectionId: string }>).detail;
+      if (!detail?.pillarId || !detail?.sectionId) return;
+      if (detail.pillarId === activeTab) {
+        window.setTimeout(() => scrollToSectionWhenReady(detail.sectionId), 60);
+        return;
+      }
+      try {
+        window.sessionStorage.setItem('pivotfx_pending_workstation_section', JSON.stringify(detail));
+      } catch {
+        // ignore storage errors
+      }
+      playClickSound();
+      setActiveTab(detail.pillarId);
+      window.history.pushState(null, '', `#/${detail.pillarId.replace(/^\//, '')}`);
+      window.setTimeout(() => scrollToSectionWhenReady(detail.sectionId), 60);
+    };
+
     window.addEventListener('pivotfx:open-scanner-view', handleOpenScannerView);
-    return () => window.removeEventListener('pivotfx:open-scanner-view', handleOpenScannerView);
-  }, []);
+    window.addEventListener('pivotfx:open-cheatsheet', handleOpenCheatSheet);
+    window.addEventListener('pivotfx:open-replay', handleOpenReplay);
+    window.addEventListener('pivotfx:open-checklist', handleOpenChecklist);
+    window.addEventListener('pivotfx:open-workstation-section', handleOpenWorkstationSection);
+    return () => {
+      if (scrollTimer !== null) window.clearTimeout(scrollTimer);
+      window.removeEventListener('pivotfx:open-scanner-view', handleOpenScannerView);
+      window.removeEventListener('pivotfx:open-cheatsheet', handleOpenCheatSheet);
+      window.removeEventListener('pivotfx:open-replay', handleOpenReplay);
+      window.removeEventListener('pivotfx:open-checklist', handleOpenChecklist);
+      window.removeEventListener('pivotfx:open-workstation-section', handleOpenWorkstationSection);
+    };
+  }, [activeTab]);
 
   useEffect(() => {
     const handlePopState = () => {
@@ -201,13 +268,14 @@ export default function App() {
 
   return (
     <ErrorBoundary>
-      <div className="min-h-screen bg-[#080C14] text-slate-100 flex flex-col selection:bg-[#D4AF37]/30 selection:text-[#F3E5AB]">
+      <div className="min-h-screen text-slate-100 flex flex-col selection:bg-[#D9B44A]/30 selection:text-[#F5E3A8]">
       <Navbar
         activeTab={activeTab}
         onSelectTab={handleSelectTab}
         killSwitchUntil={killSwitchUntil}
         onOpenLogoModal={() => setShowLogoModal(true)}
         onOpenQuickJump={() => setShowCommandPalette(true)}
+        onOpenCheatSheet={() => setShowCheatSheet(true)}
       />
       <main className="flex-1 max-w-7xl w-full mx-auto px-3.5 sm:px-6 pt-4 sm:pt-6">
         {activeTab === 'landing' || !activePillar ? (
@@ -219,7 +287,7 @@ export default function App() {
           <Suspense
             fallback={
               <div className="min-h-[55vh] flex items-center justify-center">
-                <div className="px-6 py-4 rounded-2xl bg-[#0C1220] border border-[#D4AF37]/40 text-xs font-mono text-[#D4AF37]">
+                <div className="px-6 py-4 rounded-2xl glass-panel-gold text-xs font-mono text-[#D9B44A]">
                   Loading Pillar Workstation...
                 </div>
               </div>
@@ -243,7 +311,7 @@ export default function App() {
       {!(activeTab === '/ai-scanner' && focusedPairOpen) && (
         <nav
           aria-label="Primary Mobile Navigation"
-          className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-[#080C14]/95 backdrop-blur-md border-t border-slate-800 pb-safe"
+          className="md:hidden print:hidden fixed bottom-0 left-0 right-0 z-40 bg-[#080C14]/95 backdrop-blur-md border-t border-slate-800 pb-safe"
         >
           <div className="grid grid-cols-5 h-14">
             {[
@@ -300,11 +368,16 @@ export default function App() {
           <BackupDataModal isOpen={showBackupModal} onClose={() => setShowBackupModal(false)} />
         </Suspense>
       )}
+      {showCheatSheet && (
+        <Suspense fallback={null}>
+          <PrintableCheatSheetModal isOpen={showCheatSheet} onClose={() => setShowCheatSheet(false)} />
+        </Suspense>
+      )}
       <OfflineIndicator />
       {triggeredAlertToast && (
         <div
           role="status"
-          className="fixed bottom-18 md:bottom-5 right-3.5 md:right-5 z-[110] max-w-sm w-[calc(100%-1.75rem)] rounded-2xl bg-[#0A1322] border-2 border-cyan-400 shadow-2xl p-4 font-mono tabular-nums space-y-2.5"
+          className="print:hidden fixed bottom-18 md:bottom-5 right-3.5 md:right-5 z-[110] max-w-sm w-[calc(100%-1.75rem)] rounded-2xl bg-[#0A1322] border-2 border-cyan-400 shadow-2xl p-4 font-mono tabular-nums space-y-2.5"
         >
           <div className="flex items-start justify-between gap-2">
             <div className="flex items-center gap-2 text-cyan-300 text-xs font-black">
